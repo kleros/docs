@@ -924,6 +924,19 @@
       "source": "/changelog/2026-05-18",
       "destination": "changelog/2026-05-19",
       "permanent": true
+    },
+    {
+      "source": "/kleros-faq",
+      "destination": "/welcome/faq"
+    },
+    {
+      "source": "/es/kleros-faq",
+      "destination": "/es/welcome/faq"
     }
-  ]
+  ],
+  "api": {
+    "playground": {
+      "display": "interactive"
+    }
+  }
 }
