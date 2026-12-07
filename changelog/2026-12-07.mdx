@@ -1,0 +1,24 @@
+---
+title: "December 7, 2026"
+description: "November staking rewards in Court, Foresight email links that open the new app, Arc testnet routes in the VeaShi SDK and Dispute Resolver fixes."
+---
+
+## Updates
+
+### November staking rewards available to claim
+
+November 2026 PNK staking rewards are live in [Kleros Court](/court/overview). Open the claim modal on Ethereum or Gnosis to collect them.
+
+### Foresight email links open the new app
+
+Links in [Foresight](/products/foresight) market-resolved emails now open the market on foresight.kleros.io instead of a missing page. The unsubscribe link in those emails also goes to the Foresight app.
+
+### Arc testnet routes in the VeaShi SDK
+
+Version 0.1.1 of `@kleros/veashi-sdk` adds the Arc testnet to Arbitrum Sepolia routes, in both directions, with Axelar, CCTP v2 and LayerZero pairs. It also corrects the Hashi address for the Arbitrum Sepolia to Sepolia route. See [Vea deployment addresses](/developers/crosschain/vea-deployment-addresses).
+
+## Bug fixes
+
+**Retry in Dispute Resolver**: Pressing Retry in the [Dispute Resolver](/developers/products/dispute-resolver/overview) now shows progress while the section loads again, either as a spinner on the button or as the section's loading placeholder. A second press is ignored.
+
+**Appeal funding confirmation**: After you fund an appeal, the confirmation appears and you can fund again as soon as the round's funding is read, even when evidence documents are slow to load.

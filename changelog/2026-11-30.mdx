@@ -1,0 +1,56 @@
+---
+title: "November 30, 2026"
+description: "A redesigned Curate with Classic lists retired, Markdown evidence and a new Gnosis list of lists, plus clearer Dispute Resolver banners and appeal fixes."
+---
+
+## New features
+
+### Redesigned Curate
+
+[Curate](/products/curate) has a new interface, with a dashboard, Browse, curator profiles and a guide.
+
+- **Standard lists**: Light Curate lists are now called Standard lists in the app. Stake lists carry a **Stake** tag. Old links still work.
+- **Dispute timeline**: While a Kleros Court case is open, entry pages show its periods, the current deadline and when the ruling is expected.
+- **Ruling titles**: Juror votes and the ruling use the dispute's own answers, such as "Yes, Add It" or "No, Don't Add It", as Kleros Court does.
+- **Curator badges**: Profile badges now have ten levels instead of five. Nobody loses a level.
+- **Duplicate warning**: The submit page flags an entry already on the list before you pay a deposit.
+
+### Markdown in Curate evidence
+
+Evidence descriptions written in Markdown now render as formatted text. The evidence, challenge and removal forms have a **Preview** toggle that shows the description as it will appear.
+
+## Updates
+
+### Classic Curate retired
+
+Classic lists had no open requests and no activity in 90 days. Classic list, entry and submit links now show a "Classic lists are retired" page with the contract on the block explorer. See [Curate Classic](/developers/products/curate/curate-classic).
+
+### New Gnosis list of lists
+
+Kleros Verified lists on Gnosis now come from a new Kleros list of lists, which accepts only Standard and Stake lists. No list's status changed. The list wizards submit new lists there.
+
+### Simpler list deployment in Curate
+
+Badges are retired, so deploying a Standard list is now one transaction with two uploads, and costs about half the gas. Existing badges lists stay readable but take no new entries.
+
+### Governance changes reviewed before sending
+
+List governors now review each change before it is sent, with every value before and after and its effect on open requests. A new governor address is checked first, and a new policy PDF is written into the list's current files. Safe owners see the function and values instead of raw calldata.
+
+### Faster Curate pages
+
+The dashboard, Browse and profile pages load about twice as fast on a first visit.
+
+### Clearer view-only banner in Dispute Resolver
+
+The [Dispute Resolver](/developers/products/dispute-resolver/overview) banner now says why a dispute is view-only. A failed read asks you to reload instead of calling the contract incompatible. On governor disputes, it no longer says appeals can't be funded here.
+
+## Bug fixes
+
+**Governor appeals in Dispute Resolver**: When the list names of a governor dispute fail to load, the Appeal section now shows **Appeal unavailable** with Retry instead of funding generic Yes and No cards.
+
+**Curate deploy retries**: Deploying a list again reuses the files already uploaded. When the upload limit of 5 a minute per wallet is reached, Curate says so plainly.
+
+**Curate appeals and rewards**: Appeal dialogs send the exact amount typed and show each side's deadline. Standard list reward withdrawal works again.
+
+**Curate email notifications removed**: The email sign-up form is gone, because its notification service no longer runs.
