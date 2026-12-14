@@ -68,7 +68,24 @@ Anyone can create a session, either in the app at [foresight.kleros.io/create](h
 For example, Devcon 8 session 13 uses this [metadata file](https://cdn.kleros.link/ipfs/QmSHHi9crsPASKMCZfxRBJ5T2DXa3nsdy8UEfhoitqNk4p) and these questions:
 
 - **Parent:** "Which Devcon 8 events in Mumbai on Sun 1 – Tue 3 Nov will be rated by Kleros Coop members?"
-- **Child:** "What average percentile rating will Kleros Coop members give to DeFi Security Summit 2026? [%]", with bounds 0 and 100
+- **Child:** "What average percentile rating will Kleros Coop members give to DeFi Security Summit 2026? [%]", with bounds 0 and 100. Bounds use 18 decimals, so 100 is `100000000000000000000` on-chain
+
+SessionFactory creates only the markets. Swapr pools and their liquidity are added separately.
+
+---
+
+## Read a Market
+
+| Method | Contract | Returns |
+|---|---|---|
+| `sessionCount()` | SessionFactory | Number of sessions. IDs run from 0 to `sessionCount() - 1` |
+| `numOutcomes()`, `outcomes(uint256)` | Market | Number and names of the outcomes, without "invalid" |
+| `wrappedOutcome(uint256)` | Market | ERC-20 address of an outcome token, plus its wrapper data. The "invalid" token is at index `numOutcomes()` |
+| `parentWrappedOutcome()` | Child market | The same two values for the item token |
+| `lowerBound()`, `upperBound()` | Child market | Score limits, with 18 decimals |
+| `templateId()` | Market | 1 for scalar, 2 for categorical, 3 for multi-categorical |
+| `questionsIds()` | Market | `bytes32[]` with the Reality.eth question ID at index 0 |
+| `conditionId()` | Market | ID of the market in ConditionalTokens. The market is resolved when `payoutDenominator(conditionId)` on ConditionalTokens is above 0 |
 
 ---
 
@@ -83,7 +100,7 @@ The app gives each user a trade wallet, a TradeExecutor contract that only its o
 | `batchExecute((address,bytes)[])` | TradeExecutor | Runs a list of calls |
 | `batchValueExecute((address,uint256,bytes)[])` | TradeExecutor | Same, with an xDAI value for each call |
 
-If one call in a batch fails, the whole batch reverts.
+If one call in a batch fails, the whole batch reverts. To take tokens out, call `transfer` on the token through `batchExecute`. The trade wallet is optional: the calls below work from any address.
 
 ---
 
@@ -92,7 +109,7 @@ If one call in a batch fails, the whole batch reverts.
 1. **Fund the wallet.** Send sDAI, or call `depositXDAI(receiver)` on the sDAI adapter with xDAI
 2. **Split sDAI into item tokens.** Approve sDAI to GnosisRouter, then call `splitPosition(sDAI, parentMarket, amount)`
 3. **Split an item token into UP and DOWN.** Approve the **item token** to GnosisRouter, then call `splitPosition(sDAI, childMarket, amount)`. The first argument is still sDAI, but the router takes the item token. Passing the item token as the first argument reverts. Read its address from `parentWrappedOutcome()` on the child market
-4. **Trade on Swapr.** Use `exactInputSingle` on the Swapr router to trade DOWN for UP if your estimate is higher than the market, or UP for DOWN if it is lower. Set `amountOutMinimum` to protect against slippage
+4. **Trade on Swapr.** Use `exactInputSingle` on the Swapr router to trade DOWN for UP if your estimate is higher than the market, or UP for DOWN if it is lower. Approve the token you sell to the Swapr router first, and set `amountOutMinimum` to protect against slippage
 
 The Swapr router runs Algebra, so `exactInputSingle` has no `fee` field, unlike Uniswap V3:
 
@@ -104,7 +121,7 @@ struct ExactInputSingleParams {
     uint256 deadline;
     uint256 amountIn;
     uint256 amountOutMinimum;
-    uint160 limitSqrtPrice;
+    uint160 limitSqrtPrice; // 0 for no price limit
 }
 ```
 
@@ -118,18 +135,23 @@ Trading does not stop on-chain when a market's question opens on Reality.eth. Th
 
 Each market has a question on Reality.eth. After the question opens, anyone can answer it with a bond in xDAI. Anyone can replace that answer by posting at least double the bond. The answer is final when 3.5 days (302,400 seconds) pass without a new one.
 
-Answers are posted with `submitAnswer(bytes32 question_id, bytes32 answer, uint256 max_previous)`, with the bond as the value. Read the question ID from `questionsIds()` on the market. The answer is encoded by market type:
+Answers are posted with `submitAnswer(bytes32 question_id, bytes32 answer, uint256 max_previous)`, with the bond as the value. Read the question ID from `questionsIds()` on the market. The call reverts if the current bond is higher than `max_previous`, and 0 turns this check off. The answer is encoded by market type:
 
 | Market | Answer |
 |---|---|
 | Categorical parent | Index of the selected item |
 | Multi-categorical parent | Bitmask of the selected items. Items 0 and 2 are `0b101`, which is 5 |
 | Scalar child | The score with 18 decimals. A score of 66.67 is `66670000000000000000` |
+| Any market, "invalid" | `0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff` |
+
+Reality.eth has these read methods, each with the question ID as the argument: `getOpeningTS`, `getMinBond`, `getBond`, `getBestAnswer`, `getFinalizeTS`, `isFinalized`, and `isPendingArbitration`.
 
 After the answer is final, anyone can call `resolve()` on the market to report the result to ConditionalTokens. Then the tokens can be redeemed:
 
 - **Item tokens:** `GnosisRouter.redeemPositions(sDAI, parentMarket, outcomeIndexes, amounts)`
 - **UP and DOWN tokens, down to sDAI:** `ConditionalRouter.redeemConditionalToCollateral(sDAI, childMarket, outcomeIndexes, parentOutcomeIndexes, amounts)`
+
+Approve each token to the router you call: GnosisRouter for the first, ConditionalRouter for the second. The last arguments are `uint256[]` with one entry per token. `outcomeIndexes` is the index of the token in its market, and `parentOutcomeIndexes` is the index of the item in the parent market. To redeem UP tokens of item 0, pass `[1]`, `[0]`, and `[amount]`. The second call needs both the child and the parent market to be resolved.
 
 Each UP token redeems for `(score - lowerBound) / (upperBound - lowerBound)` of an item token, and each DOWN token for the rest. A score at or below `lowerBound` pays only DOWN, and a score at or above `upperBound` pays only UP. If `n` items are selected, each selected item token redeems for `1 / n` sDAI. Tokens of items that are not selected redeem for nothing. If the final answer is "invalid", or a parent market ends with no item selected, only the invalid token pays out.
 
@@ -144,13 +166,13 @@ A disputed answer does not go to Kleros by itself. Someone has to request arbitr
     Anyone calls `requestArbitration(questionID, maxPrevious)` on the Seer Realitio foreign proxy and pays the arbitration fee in ETH. Read the fee from `getDisputeFee(questionID)`. It was 0.1674 ETH on 15 December 2026. The request is rejected if the current bond is higher than `maxPrevious`. A value of 0 turns this check off.
   </Step>
   <Step title="Freeze on Gnosis">
-    The request crosses the bridge to the home proxy on Gnosis, and Reality.eth stops accepting answers to that question.
+    The request crosses the bridge to the home proxy on Gnosis, and Reality.eth stops accepting answers to that question. Anyone then calls `handleNotifiedRequest(questionID, requester)` on the home proxy to send the confirmation back.
   </Step>
   <Step title="Dispute on Ethereum">
-    The confirmation crosses back, and the foreign proxy creates a dispute in KlerosLiquid, in the General Court with 31 jurors. The ruling can be appealed.
+    The confirmation crosses the bridge, and the foreign proxy creates a dispute in KlerosLiquid, in the General Court with 31 jurors. The ruling can be appealed with `fundAppeal(arbitrationID, ruling)` on the foreign proxy, where `arbitrationID` is the question ID as a number.
   </Step>
   <Step title="Ruling back to Gnosis">
-    The final ruling crosses the bridge and becomes the final answer on Reality.eth.
+    Anyone calls `executeRuling(disputeID)` on KlerosLiquid, and the ruling crosses the bridge. Anyone then calls `reportArbitrationAnswer(questionID, lastHistoryHash, lastAnswer, lastAnswerer)` on the home proxy, which makes it the final answer on Reality.eth. The answer is the ruling minus 1, and ruling 0 becomes "invalid".
   </Step>
 </Steps>
 

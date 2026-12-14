@@ -151,7 +151,7 @@ Once the court reaches its execution period, anyone can call `executeRuling(disp
 | UBI | [`ubi-voting.eth`](https://snapshot.box/#/s:ubi-voting.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmRqtJt2Low4DJGta4qmzVt3sWdYzZbrjLcw1AFZg8uPso/metaEvidence.json) |
 | Fork DAO | [`fork-dao.eth`](https://snapshot.box/#/s:fork-dao.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmbutStFtqUrixJLSUxSkknvBWZw4F6Wke4h6H1gLMPYVH/metaEvidence.json) |
 
-**Evidence.** The Proof of Humanity, UBI, and Fork DAO governors have `submitEvidence(string)`. The argument is the IPFS path of a JSON file with `name`, `description`, and optionally `fileURI`. The Kleros DAO governor does not have this function: a call to it succeeds without recording anything.
+**Evidence.** The Proof of Humanity, UBI, and Fork DAO governors have `submitEvidence(string)`. The argument is the path `/ipfs/<CID>` of a JSON file with `name`, `description`, and optionally `fileURI`. The Kleros DAO governor does not have this function: a call to it succeeds without recording anything.
 
 **Appeals.** Anyone can fund the appeal of a list with `fundAppeal(submissionID)`, where `submissionID` is the position of the list in the session, starting at 0. The full amount for one list is:
 
@@ -163,6 +163,8 @@ total = appealCost + appealCost * multiplier / 10000
 - A losing list must be funded in the first half of the appeal period
 - When two lists are fully funded, the appeal is created
 - If only one list is fully funded when the appeal period ends, that list wins, whatever the jurors ruled
+- Read the dispute from KlerosLiquid: `disputeStatus(disputeID)` (0 waiting, 1 appealable, 2 solved), `currentRuling(disputeID)`, `appealPeriod(disputeID)` for the start and end, and `appealCost(disputeID, extraData)`, with `arbitratorExtraData()` from the governor
+- Partial payments are accepted, and anything above the full amount is refunded
 - After the session is resolved, contributors get their share back with `withdrawFeesAndRewards(beneficiary, session, round, submissionID)`
 
 ---

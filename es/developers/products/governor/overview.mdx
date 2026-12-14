@@ -151,7 +151,7 @@ Cuando el tribunal llega a su periodo de ejecución, cualquiera puede llamar a `
 | UBI | [`ubi-voting.eth`](https://snapshot.box/#/s:ubi-voting.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmRqtJt2Low4DJGta4qmzVt3sWdYzZbrjLcw1AFZg8uPso/metaEvidence.json) |
 | Fork DAO | [`fork-dao.eth`](https://snapshot.box/#/s:fork-dao.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmbutStFtqUrixJLSUxSkknvBWZw4F6Wke4h6H1gLMPYVH/metaEvidence.json) |
 
-**Evidencias.** Los gobernadores de Proof of Humanity, UBI y Fork DAO tienen `submitEvidence(string)`. El argumento es la ruta de IPFS de un archivo JSON con `name`, `description` y, opcionalmente, `fileURI`. El gobernador de Kleros DAO no tiene esta función: una llamada a ella tiene éxito, pero no registra nada.
+**Evidencias.** Los gobernadores de Proof of Humanity, UBI y Fork DAO tienen `submitEvidence(string)`. El argumento es la ruta `/ipfs/<CID>` de un archivo JSON con `name`, `description` y, opcionalmente, `fileURI`. El gobernador de Kleros DAO no tiene esta función: una llamada a ella tiene éxito, pero no registra nada.
 
 **Apelaciones.** Cualquiera puede financiar la apelación de una lista con `fundAppeal(submissionID)`, donde `submissionID` es la posición de la lista en la sesión, empezando por 0. El importe total para una lista es:
 
@@ -163,6 +163,8 @@ total = appealCost + appealCost * multiplier / 10000
 - Una lista perdedora debe financiarse en la primera mitad del periodo de apelación
 - Cuando dos listas están totalmente financiadas, se crea la apelación
 - Si solo una lista está totalmente financiada cuando termina el periodo de apelación, esa lista gana, sea cual sea el fallo de los jurados
+- Lee la disputa en KlerosLiquid: `disputeStatus(disputeID)` (0 en espera, 1 apelable, 2 resuelta), `currentRuling(disputeID)`, `appealPeriod(disputeID)` para el inicio y el fin, y `appealCost(disputeID, extraData)`, con `arbitratorExtraData()` del gobernador
+- Se aceptan pagos parciales, y lo que supere el importe total se devuelve
 - Una vez resuelta la sesión, quienes contribuyeron recuperan su parte con `withdrawFeesAndRewards(beneficiary, session, round, submissionID)`
 
 ---

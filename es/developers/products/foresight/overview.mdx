@@ -68,7 +68,24 @@ Cualquiera puede crear una sesión, en la aplicación en [foresight.kleros.io/cr
 Por ejemplo, la sesión 13 de Devcon 8 usa este [archivo de metadatos](https://cdn.kleros.link/ipfs/QmSHHi9crsPASKMCZfxRBJ5T2DXa3nsdy8UEfhoitqNk4p) y estas preguntas (en inglés):
 
 - **Principal:** "Which Devcon 8 events in Mumbai on Sun 1 – Tue 3 Nov will be rated by Kleros Coop members?"
-- **Hijo:** "What average percentile rating will Kleros Coop members give to DeFi Security Summit 2026? [%]", con límites 0 y 100
+- **Hijo:** "What average percentile rating will Kleros Coop members give to DeFi Security Summit 2026? [%]", con límites 0 y 100. Los límites usan 18 decimales, así que 100 es `100000000000000000000` en la cadena
+
+SessionFactory solo crea los mercados. Los pools de Swapr y su liquidez se añaden por separado.
+
+---
+
+## Leer un mercado {#read-a-market}
+
+| Método | Contrato | Devuelve |
+|---|---|---|
+| `sessionCount()` | SessionFactory | Número de sesiones. Los ID van de 0 a `sessionCount() - 1` |
+| `numOutcomes()`, `outcomes(uint256)` | Mercado | Número y nombres de los resultados, sin "inválido" |
+| `wrappedOutcome(uint256)` | Mercado | Dirección ERC-20 de un token de resultado y los datos de su envoltorio. El token "inválido" está en el índice `numOutcomes()` |
+| `parentWrappedOutcome()` | Mercado hijo | Los mismos dos valores para el token del elemento |
+| `lowerBound()`, `upperBound()` | Mercado hijo | Límites de la puntuación, con 18 decimales |
+| `templateId()` | Mercado | 1 para escalar, 2 para categórico, 3 para multicategórico |
+| `questionsIds()` | Mercado | `bytes32[]` con el ID de la pregunta de Reality.eth en el índice 0 |
+| `conditionId()` | Mercado | ID del mercado en ConditionalTokens. El mercado está resuelto cuando `payoutDenominator(conditionId)` en ConditionalTokens es mayor que 0 |
 
 ---
 
@@ -83,7 +100,7 @@ La aplicación da a cada usuario una billetera de negociación, un contrato Trad
 | `batchExecute((address,bytes)[])` | TradeExecutor | Ejecuta una lista de llamadas |
 | `batchValueExecute((address,uint256,bytes)[])` | TradeExecutor | Igual, con un valor en xDAI para cada llamada |
 
-Si falla una llamada de un lote, se revierte el lote completo.
+Si falla una llamada de un lote, se revierte el lote completo. Para sacar tokens, llama a `transfer` en el token mediante `batchExecute`. La billetera de negociación es opcional: las llamadas siguientes funcionan desde cualquier dirección.
 
 ---
 
@@ -92,7 +109,7 @@ Si falla una llamada de un lote, se revierte el lote completo.
 1. **Añade fondos a la billetera.** Envía sDAI, o llama a `depositXDAI(receiver)` en el adaptador de sDAI con xDAI
 2. **Divide el sDAI en tokens de elementos.** Aprueba sDAI para GnosisRouter y llama a `splitPosition(sDAI, parentMarket, amount)`
 3. **Divide un token de elemento en UP y DOWN.** Aprueba el **token del elemento** para GnosisRouter y llama a `splitPosition(sDAI, childMarket, amount)`. El primer argumento sigue siendo sDAI, pero el router toma el token del elemento. Si pasas el token del elemento como primer argumento, la llamada se revierte. Lee su dirección en `parentWrappedOutcome()` del mercado hijo
-4. **Negocia en Swapr.** Usa `exactInputSingle` en el router de Swapr para cambiar DOWN por UP si tu estimación es mayor que la del mercado, o UP por DOWN si es menor. Define `amountOutMinimum` para protegerte del deslizamiento de precio
+4. **Negocia en Swapr.** Usa `exactInputSingle` en el router de Swapr para cambiar DOWN por UP si tu estimación es mayor que la del mercado, o UP por DOWN si es menor. Aprueba antes el token que vendes para el router de Swapr y define `amountOutMinimum` para protegerte del deslizamiento de precio
 
 El router de Swapr funciona con Algebra, así que `exactInputSingle` no tiene el campo `fee`, a diferencia de Uniswap V3:
 
@@ -104,7 +121,7 @@ struct ExactInputSingleParams {
     uint256 deadline;
     uint256 amountIn;
     uint256 amountOutMinimum;
-    uint160 limitSqrtPrice;
+    uint160 limitSqrtPrice; // 0 para no limitar el precio
 }
 ```
 
@@ -118,18 +135,23 @@ La negociación no se detiene en la cadena cuando la pregunta de un mercado se a
 
 Cada mercado tiene una pregunta en Reality.eth. Cuando la pregunta se abre, cualquiera puede responderla con una fianza en xDAI. Cualquiera puede sustituir esa respuesta con al menos el doble de la fianza. La respuesta es definitiva cuando pasan 3,5 días (302.400 segundos) sin una nueva.
 
-Las respuestas se publican con `submitAnswer(bytes32 question_id, bytes32 answer, uint256 max_previous)`, con la fianza como valor. Lee el ID de la pregunta en `questionsIds()` del mercado. La respuesta se codifica según el tipo de mercado:
+Las respuestas se publican con `submitAnswer(bytes32 question_id, bytes32 answer, uint256 max_previous)`, con la fianza como valor. Lee el ID de la pregunta en `questionsIds()` del mercado. La llamada se revierte si la fianza actual es mayor que `max_previous`, y 0 desactiva esta comprobación. La respuesta se codifica según el tipo de mercado:
 
 | Mercado | Respuesta |
 |---|---|
 | Principal categórico | Índice del elemento seleccionado |
 | Principal multicategórico | Máscara de bits de los elementos seleccionados. Los elementos 0 y 2 son `0b101`, es decir, 5 |
 | Hijo escalar | La puntuación con 18 decimales. Una puntuación de 66,67 es `66670000000000000000` |
+| Cualquier mercado, "inválido" | `0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff` |
+
+Reality.eth tiene estos métodos de lectura, cada uno con el ID de la pregunta como argumento: `getOpeningTS`, `getMinBond`, `getBond`, `getBestAnswer`, `getFinalizeTS`, `isFinalized` e `isPendingArbitration`.
 
 Cuando la respuesta es definitiva, cualquiera puede llamar a `resolve()` en el mercado para comunicar el resultado a ConditionalTokens. Entonces los tokens pueden canjearse:
 
 - **Tokens de elementos:** `GnosisRouter.redeemPositions(sDAI, parentMarket, outcomeIndexes, amounts)`
 - **Tokens UP y DOWN, directamente a sDAI:** `ConditionalRouter.redeemConditionalToCollateral(sDAI, childMarket, outcomeIndexes, parentOutcomeIndexes, amounts)`
+
+Aprueba cada token para el router al que llames: GnosisRouter para la primera, ConditionalRouter para la segunda. Los últimos argumentos son `uint256[]` con una entrada por token. `outcomeIndexes` es el índice del token en su mercado y `parentOutcomeIndexes` es el índice del elemento en el mercado principal. Para canjear tokens UP del elemento 0, pasa `[1]`, `[0]` y `[amount]`. La segunda llamada necesita que tanto el mercado hijo como el principal estén resueltos.
 
 Cada token UP se canjea por `(score - lowerBound) / (upperBound - lowerBound)` de un token de elemento, y cada token DOWN por el resto. Una puntuación igual o menor que `lowerBound` solo paga DOWN, y una igual o mayor que `upperBound` solo paga UP. Si se seleccionan `n` elementos, cada token de un elemento seleccionado se canjea por `1 / n` sDAI. Los tokens de los elementos no seleccionados no se canjean por nada. Si la respuesta final es "inválida", o un mercado principal termina sin ningún elemento seleccionado, solo paga el token inválido.
 
@@ -144,13 +166,13 @@ Una respuesta impugnada no llega a Kleros por sí sola. Alguien tiene que solici
     Cualquiera llama a `requestArbitration(questionID, maxPrevious)` en el Seer Realitio foreign proxy y paga la tasa de arbitraje en ETH. Lee la tasa en `getDisputeFee(questionID)`. Era de 0,1674 ETH el 15 de diciembre de 2026. La solicitud se rechaza si la fianza actual es mayor que `maxPrevious`. Un valor de 0 desactiva esta comprobación.
   </Step>
   <Step title="Bloqueo en Gnosis">
-    La solicitud cruza el puente hasta el home proxy en Gnosis, y Reality.eth deja de aceptar respuestas a esa pregunta.
+    La solicitud cruza el puente hasta el home proxy en Gnosis, y Reality.eth deja de aceptar respuestas a esa pregunta. Después, cualquiera llama a `handleNotifiedRequest(questionID, requester)` en el home proxy para enviar la confirmación de vuelta.
   </Step>
   <Step title="Disputa en Ethereum">
-    La confirmación cruza de vuelta, y el foreign proxy crea una disputa en KlerosLiquid, en General Court con 31 jurados. El fallo puede apelarse.
+    La confirmación cruza el puente, y el foreign proxy crea una disputa en KlerosLiquid, en General Court con 31 jurados. El fallo puede apelarse con `fundAppeal(arbitrationID, ruling)` en el foreign proxy, donde `arbitrationID` es el ID de la pregunta como número.
   </Step>
   <Step title="El fallo vuelve a Gnosis">
-    El fallo final cruza el puente y se convierte en la respuesta definitiva en Reality.eth.
+    Cualquiera llama a `executeRuling(disputeID)` en KlerosLiquid, y el fallo cruza el puente. Después, cualquiera llama a `reportArbitrationAnswer(questionID, lastHistoryHash, lastAnswer, lastAnswerer)` en el home proxy, que lo convierte en la respuesta definitiva en Reality.eth. La respuesta es el fallo menos 1, y el fallo 0 pasa a ser "inválido".
   </Step>
 </Steps>
 
