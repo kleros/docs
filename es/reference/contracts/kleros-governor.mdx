@@ -19,7 +19,7 @@ Hay dos versiones. **V1** está en producción en la red principal de Ethereum y
 Envía una lista de transacciones para su ejecución por la gobernanza. Es payable: envía al menos `submissionBaseDeposit` más el coste de arbitraje. Lo que sobre se devuelve. `_data` es el calldata de todas las transacciones unido, y `_dataSize` es la longitud de cada una en bytes. En V1, las transacciones deben ir en orden ascendente de `keccak256(abi.encodePacked(target, value, data))`; si no, la llamada se revierte.
 
 ### `withdrawTransactionList(uint256 _submissionID, bytes32 _listHash)` {#withdrawtransactionlistuint256-_submissionid-bytes32-_listhash}
-Retira tu propia lista y recupera el depósito. Solo es posible en la primera mitad de `submissionTimeout`, contada desde `lastApprovalTime`, y dentro del `withdrawTimeout` posterior al envío. `_submissionID` es la posición de la lista en la sesión actual, empezando por 0.
+Retira tu propia lista y recupera el depósito. Solo es posible en la primera mitad de `submissionTimeout`, contada desde `lastApprovalTime`, y dentro del `withdrawTimeout` posterior al envío. `_submissionID` es la posición de la lista en la sesión actual, empezando por 0. Lee `_listHash` en `submissions(listID)`.
 
 ### `executeSubmissions()` {#executesubmissions}
 Cierra el periodo de envío. Si no hay ninguna lista, abre una nueva sesión. Si hay una lista, la aprueba y devuelve el depósito. Si hay varias, crea una disputa. Se revierte mientras el periodo de envío está abierto o hay una disputa activa.
@@ -33,6 +33,9 @@ La llama el árbitro para comunicar el fallo. El fallo `n` aprueba la lista en l
 ### `fundAppeal(uint256 _submissionID)` (solo V1) {#fundappealuint256-_submissionid-v1-only}
 Contribuye a las tasas de apelación de una lista de la sesión actual. La apelación se crea cuando dos listas están totalmente financiadas. En V2, el tribunal gestiona las apelaciones.
 
+### `withdrawFeesAndRewards(address _beneficiary, uint256 _session, uint256 _round, uint256 _submissionID)` (solo V1) {#withdrawfeesandrewardsaddress-_beneficiary-uint256-_session-uint256-_round-uint256-_submissionid-v1-only}
+Envía a quien contribuyó su parte de las tasas de apelación una vez resuelta la sesión. Cualquiera puede llamarla para cualquier contribuyente.
+
 ### `submitEvidence(string _evidenceURI)` (solo V1, no en todos los despliegues) {#submitevidencestring-_evidenceuri-v1-only-not-on-every-deployment}
 Envía evidencias para la sesión actual. Está disponible en los gobernadores de Proof of Humanity, UBI y Fork DAO. El gobernador de Kleros DAO no la tiene. En V2, el tribunal gestiona las evidencias.
 
@@ -44,6 +47,8 @@ Envía evidencias para la sesión actual. Está disponible en los gobernadores d
 | `getSubmittedLists(uint256 _session)` | ID de las listas enviadas en una sesión |
 | `getNumberOfTransactions(uint256 _listID)` | Número de transacciones de una lista |
 | `getTransactionInfo(uint256 _listID, uint256 _transactionIndex)` | Destino, valor, datos y si la transacción se ejecutó |
+| `submissions(uint256 _listID)` (V1) | Quién la envió, depósito, hash de la lista, hora de envío, si se aprobó y hora de aprobación |
+| `sessions(uint256 _session)` (V1) | Fallo, ID de la disputa, suma de depósitos, estado y `durationOffset` |
 | `getExpendableFunds()` | Saldo disponible para ejecutar transacciones, sin contar depósitos ni tasas de apelación |
 | `lastApprovalTime()` | Hora de inicio de la sesión actual |
 | `getTotalSubmissionDeposit()` (solo V2) | Depósito total necesario para enviar una lista |
@@ -62,7 +67,7 @@ Envía evidencias para la sesión actual. Está disponible en los gobernadores d
 
 | Evento | Versión | Descripción |
 |---|---|---|
-| `ListSubmitted` | V1, V2 | Lista de transacciones enviada |
+| `ListSubmitted` | V1, V2 | Lista de transacciones enviada. Campos indexados: ID de la lista, quién la envió y sesión |
 | `Dispute` | V1 | Disputa creada para una sesión con varias listas |
 | `DisputeRequest` | V2 | Disputa creada para una sesión con varias listas |
 | `Ruling` | V1, V2 | Disputa resuelta, lista ganadora determinada |

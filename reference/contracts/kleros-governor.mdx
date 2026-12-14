@@ -19,7 +19,7 @@ There are two versions. **V1** is in production on Ethereum Mainnet and Gnosis C
 Submit a list of transactions for governance execution. Payable: send at least `submissionBaseDeposit` plus the arbitration cost. Anything above that is refunded. `_data` is the calldata of all transactions joined together, and `_dataSize` is the length of each one in bytes. In V1, transactions must be sorted in ascending order of `keccak256(abi.encodePacked(target, value, data))`, or the call reverts.
 
 ### `withdrawTransactionList(uint256 _submissionID, bytes32 _listHash)`
-Withdraw your own list and recover the deposit. Only possible in the first half of `submissionTimeout`, counted from `lastApprovalTime`, and within `withdrawTimeout` of submitting. `_submissionID` is the position of the list in the current session, starting at 0.
+Withdraw your own list and recover the deposit. Only possible in the first half of `submissionTimeout`, counted from `lastApprovalTime`, and within `withdrawTimeout` of submitting. `_submissionID` is the position of the list in the current session, starting at 0. Read `_listHash` from `submissions(listID)`.
 
 ### `executeSubmissions()`
 Close the submission period. With no list, it opens a new session. With one list, it approves the list and returns the deposit. With multiple lists, it creates a dispute. Reverts while the submission period is open or while a dispute is active.
@@ -33,6 +33,9 @@ Called by the arbitrator to deliver the ruling. Ruling `n` approves the list at 
 ### `fundAppeal(uint256 _submissionID)` (V1 only)
 Contribute to the appeal fees of one list in the current session. An appeal is created once two lists are fully funded. In V2, appeals are handled by the court.
 
+### `withdrawFeesAndRewards(address _beneficiary, uint256 _session, uint256 _round, uint256 _submissionID)` (V1 only)
+Send a contributor their share of the appeal fees after the session is resolved. Anyone can call it for any contributor.
+
 ### `submitEvidence(string _evidenceURI)` (V1 only, not on every deployment)
 Submit evidence for the current session. Available on the Proof of Humanity, UBI, and Fork DAO governors. The Kleros DAO governor does not have it. In V2, evidence is handled by the court.
 
@@ -44,6 +47,8 @@ Submit evidence for the current session. Available on the Proof of Humanity, UBI
 | `getSubmittedLists(uint256 _session)` | IDs of the lists submitted in a session |
 | `getNumberOfTransactions(uint256 _listID)` | Number of transactions in a list |
 | `getTransactionInfo(uint256 _listID, uint256 _transactionIndex)` | Target, value, data, and whether the transaction was executed |
+| `submissions(uint256 _listID)` (V1) | Submitter, deposit, list hash, submission time, whether it was approved, and approval time |
+| `sessions(uint256 _session)` (V1) | Ruling, dispute ID, sum of deposits, status, and `durationOffset` |
 | `getExpendableFunds()` | Balance available for executing transactions, without deposits and appeal fees |
 | `lastApprovalTime()` | Start time of the current session |
 | `getTotalSubmissionDeposit()` (V2 only) | Full deposit needed to submit a list |
@@ -62,7 +67,7 @@ Submit evidence for the current session. Available on the Proof of Humanity, UBI
 
 | Event | Version | Description |
 |---|---|---|
-| `ListSubmitted` | V1, V2 | Transaction list submitted |
+| `ListSubmitted` | V1, V2 | Transaction list submitted. Indexed fields: list ID, submitter, and session |
 | `Dispute` | V1 | Dispute created for a session with multiple lists |
 | `DisputeRequest` | V2 | Dispute created for a session with multiple lists |
 | `Ruling` | V1, V2 | Dispute resolved, winning list determined |
