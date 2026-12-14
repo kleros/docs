@@ -16,10 +16,10 @@ There are two versions. **V1** is in production on Ethereum Mainnet and Gnosis C
 ## Key Methods
 
 ### `submitList(address[] _target, uint256[] _value, bytes _data, uint256[] _dataSize, string _description)`
-Submit a list of transactions for governance execution. Payable: send at least `submissionBaseDeposit` plus the arbitration cost. Anything above that is refunded. `_data` is the calldata of all transactions joined together, and `_dataSize` is the length of each one in bytes. In V1, transactions must be sorted in ascending order of `keccak256(abi.encodePacked(target, value, data))`, or the call reverts.
+Submit a list of transactions for governance execution. Payable: send at least `submissionBaseDeposit` plus the arbitration cost. Anything above that is refunded. `_data` is the calldata of all transactions joined together, and `_dataSize` is the length of each one in bytes. In V1, transactions must be sorted in ascending order of `keccak256(abi.encodePacked(target, value, data))`, or the call reverts. In V1, an empty list is accepted. A list that is already in the same session is rejected, based on its list hash. That hash starts as 32 zero bytes, and each transaction updates it in order: `listHash = keccak256(abi.encodePacked(transactionHash, listHash))`.
 
 ### `withdrawTransactionList(uint256 _submissionID, bytes32 _listHash)`
-Withdraw your own list and recover the deposit. Only possible in the first half of `submissionTimeout`, counted from `lastApprovalTime`, and within `withdrawTimeout` of submitting. `_submissionID` is the position of the list in the current session, starting at 0. Read `_listHash` from `submissions(listID)`.
+Withdraw your own list and recover the deposit. Only possible in the first half of `submissionTimeout`, counted from `lastApprovalTime`, and within `withdrawTimeout` of submitting. `_submissionID` is the position of the list in the current session, starting at 0. Read `_listHash` from `submissions(listID)`. The last list of the session then takes the position of the withdrawn one.
 
 ### `executeSubmissions()`
 Close the submission period. With no list, it opens a new session. With one list, it approves the list and returns the deposit. With multiple lists, it creates a dispute. Reverts while the submission period is open or while a dispute is active.
@@ -28,7 +28,7 @@ Close the submission period. With no list, it opens a new session. With one list
 Execute transactions from an approved list, starting at index `_cursor`. Can be called in parts for gas management. A `_count` of 0 runs to the end of the list. A transaction that fails is skipped and the call still succeeds, so check `getTransactionInfo` afterwards. Transactions already executed are not run again.
 
 ### `rule(uint256 _disputeID, uint256 _ruling)`
-Called by the arbitrator to deliver the ruling. Ruling `n` approves the list at position `n - 1` in the session. Ruling 0 means "Refuse to Arbitrate" and approves nothing.
+Called by the arbitrator to deliver the ruling. Ruling `n` approves the list at position `n - 1` in the session. Ruling 0 means "Refuse to Arbitrate" and approves nothing. In V1, if exactly one list has its appeal fees fully paid in the last round, that list is approved, whatever the ruling is.
 
 ### `fundAppeal(uint256 _submissionID)` (V1 only)
 Contribute to the appeal fees of one list in the current session. An appeal is created once two lists are fully funded. In V2, appeals are handled by the court.
@@ -48,7 +48,11 @@ Submit evidence for the current session. Available on the Proof of Humanity, UBI
 | `getNumberOfTransactions(uint256 _listID)` | Number of transactions in a list |
 | `getTransactionInfo(uint256 _listID, uint256 _transactionIndex)` | Target, value, data, and whether the transaction was executed |
 | `submissions(uint256 _listID)` (V1) | Submitter, deposit, list hash, submission time, whether it was approved, and approval time |
-| `sessions(uint256 _session)` (V1) | Ruling, dispute ID, sum of deposits, status, and `durationOffset` |
+| `sessions(uint256 _session)` (V1) | Ruling, dispute ID, sum of deposits, status (0 no dispute, 1 dispute created, 2 resolved), and `durationOffset` |
+| `getSessionRoundsNumber(uint256 _session)` (V1) | Number of appeal rounds in a session |
+| `getRoundInfo(uint256 _session, uint256 _round)` (V1) | Appeal fees paid for each list, whether each list is fully funded, fee rewards, and the total amount paid by fully funded lists. Rounds start at 0, and the arrays follow the list positions |
+| `getContributions(uint256 _session, uint256 _round, address _contributor)` (V1) | What an address contributed to each list in a round. It is 0 after a withdrawal |
+| `arbitrator()`, `arbitratorExtraData()` | Court contract, and the court and juror settings it receives |
 | `getExpendableFunds()` | Balance available for executing transactions, without deposits and appeal fees |
 | `lastApprovalTime()` | Start time of the current session |
 | `getTotalSubmissionDeposit()` (V2 only) | Full deposit needed to submit a list |
@@ -76,7 +80,62 @@ Submit evidence for the current session. Available on the Proof of Humanity, UBI
 
 No event is emitted when a session starts, when a single list is approved, or when a list is executed. Read the contract state instead.
 
+## V1 ABI
+
+```ts
+import { parseAbi } from "viem";
+
+export const governorAbi = parseAbi([
+  // KlerosGovernor V1
+  "function getCurrentSessionNumber() view returns (uint256)",
+  "function getNumberOfCreatedLists() view returns (uint256)",
+  "function lastApprovalTime() view returns (uint256)",
+  "function submissionTimeout() view returns (uint256)",
+  "function executionTimeout() view returns (uint256)",
+  "function withdrawTimeout() view returns (uint256)",
+  "function submissionBaseDeposit() view returns (uint256)",
+  "function winnerMultiplier() view returns (uint256)",
+  "function loserMultiplier() view returns (uint256)",
+  "function sharedMultiplier() view returns (uint256)",
+  "function arbitrator() view returns (address)",
+  "function arbitratorExtraData() view returns (bytes)",
+  "function getExpendableFunds() view returns (uint256)",
+  "function sessions(uint256 session) view returns (uint256 ruling, uint256 disputeID, uint256 sumDeposit, uint8 status, uint256 durationOffset)",
+  "function submissions(uint256 listID) view returns (address submitter, uint256 deposit, bytes32 listHash, uint256 submissionTime, bool approved, uint256 approvalTime)",
+  "function getSubmittedLists(uint256 session) view returns (uint256[] listIDs)",
+  "function getNumberOfTransactions(uint256 listID) view returns (uint256)",
+  "function getTransactionInfo(uint256 listID, uint256 transactionIndex) view returns (address target, uint256 value, bytes data, bool executed)",
+  "function getSessionRoundsNumber(uint256 session) view returns (uint256)",
+  "function getRoundInfo(uint256 session, uint256 round) view returns (uint256[] paidFees, bool[] hasPaid, uint256 feeRewards, uint256 successfullyPaid)",
+  "function getContributions(uint256 session, uint256 round, address contributor) view returns (uint256[] contributions)",
+  "function submitList(address[] target, uint256[] value, bytes data, uint256[] dataSize, string description) payable",
+  "function withdrawTransactionList(uint256 submissionID, bytes32 listHash)",
+  "function executeSubmissions()",
+  "function executeTransactionList(uint256 listID, uint256 cursor, uint256 count)",
+  "function fundAppeal(uint256 submissionID) payable",
+  "function withdrawFeesAndRewards(address beneficiary, uint256 session, uint256 round, uint256 submissionID)",
+  "event ListSubmitted(uint256 indexed listID, address indexed submitter, uint256 indexed session, string description)",
+  "event Dispute(address indexed arbitrator, uint256 indexed disputeID, uint256 metaEvidenceID, uint256 evidenceGroupID)",
+  "event Ruling(address indexed arbitrator, uint256 indexed disputeID, uint256 ruling)",
+  "event MetaEvidence(uint256 indexed metaEvidenceID, string evidence)",
+  // Proof of Humanity, UBI, and Fork DAO governors only
+  "function submitEvidence(string evidenceURI)",
+  "event Evidence(address indexed arbitrator, uint256 indexed evidenceGroupID, address indexed party, string evidence)",
+  // KlerosLiquid and xKlerosLiquid
+  "function arbitrationCost(bytes extraData) view returns (uint256)",
+  "function appealCost(uint256 disputeID, bytes extraData) view returns (uint256)",
+  "function appealPeriod(uint256 disputeID) view returns (uint256 start, uint256 end)",
+  "function disputeStatus(uint256 disputeID) view returns (uint8)",
+  "function currentRuling(uint256 disputeID) view returns (uint256)",
+  "function executeGovernorProposal(address destination, uint256 amount, bytes data)",
+  "function passPeriod(uint256 disputeID)",
+  "function executeRuling(uint256 disputeID)",
+]);
+```
+
 ## Source
 
 - V1: [Kleros DAO governor, verified source](https://repo.sourcify.dev/1/0xe5bcEa6F87aAEe4a81f64dfDB4d30d400e0e5cf4) (Solidity 0.4.26)
+- V1 with `submitEvidence`: [Proof of Humanity governor, verified source](https://repo.sourcify.dev/1/0x327a29fcE0a6490E4236240Be176dAA282EcCfdF)
+- V1 ABI: [`governor.json`](https://github.com/kleros/governor-snapshot/blob/master/src/constants/abis/governor.json)
 - V2: [github.com/kleros/governor-v2](https://github.com/kleros/governor-v2)

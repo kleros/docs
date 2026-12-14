@@ -44,6 +44,7 @@ All contracts below are on Gnosis Chain unless marked otherwise.
 | sDAI (Savings xDAI) | [`0xaf204776c7245bF4147c2612BF6e5972Ee483701`](https://gnosisscan.io/address/0xaf204776c7245bF4147c2612BF6e5972Ee483701) |
 | sDAI adapter (xDAI to sDAI) | [`0xD499b51fcFc66bd31248ef4b28d656d67E591A94`](https://gnosisscan.io/address/0xD499b51fcFc66bd31248ef4b28d656d67E591A94) |
 | Swapr router | [`0xfFB643E73f280B97809A8b41f7232AB401a04ee1`](https://gnosisscan.io/address/0xfFB643E73f280B97809A8b41f7232AB401a04ee1) |
+| Swapr factory | [`0xA0864cCA6E114013AB0e27cbd5B6f4c8947da766`](https://gnosisscan.io/address/0xA0864cCA6E114013AB0e27cbd5B6f4c8947da766) |
 
 **Resolution and arbitration**
 
@@ -61,14 +62,79 @@ All contracts below are on Gnosis Chain unless marked otherwise.
 Anyone can create a session, either in the app at [foresight.kleros.io/create](https://foresight.kleros.io/create) or by calling SessionFactory directly. There are two ways:
 
 - `deploySession(params)` creates the parent market and all child markets in one transaction
-- `openPhasedSession(parent, multiCategoricalParent, metadataUri)` creates the parent market first. The same address then adds the child markets with `deploySessionChildBatch(sessionId, childBatch)`, in order, until every item has one. Use this when one transaction would need too much gas
+- `openPhasedSession(parent, multiCategoricalParent, metadataUri)` creates the parent market first. The same address then adds the child markets with `deploySessionChildBatch(sessionId, childBatch)`, in order, until every item has one. The last batch completes the session. Use this when one transaction would need too much gas
 
-`metadataUri` is the IPFS address of the session's display metadata and cannot be empty. SessionFactory emits `ParentMarketDeployed` and `ChildMarketDeployed`, and `getSession(sessionId)` returns the parent market and the child markets. The parameter structs are in [`SessionFactory.sol`](https://github.com/kleros/foresight/blob/master/packages/contracts/contracts/SessionFactory.sol).
+`metadataUri` is the path `/ipfs/<CID>` of the session's display metadata and cannot be empty. SessionFactory emits `ParentMarketDeployed` and `ChildMarketDeployed`, and `getSession(sessionId)` returns the parent market and the child markets. These are the parameters, from [`SessionFactory.sol`](https://github.com/kleros/foresight/blob/master/packages/contracts/contracts/SessionFactory.sol):
+
+```solidity
+struct ParentCategoricalConfig {
+    string marketName;
+    string[] outcomes; // item names, without "invalid"
+    string[] tokenNames; // one per item
+    string category; // Reality.eth category, for example "misc"
+    string lang; // for example "en_US"
+    uint256 minBond; // lowest bond for an answer, in xDAI with 18 decimals
+    uint32 openingTime; // when the question can be answered, as a Unix time
+}
+
+struct ChildScalarConfig {
+    uint256 parentOutcomeIndex; // index of the item in the parent market
+    string marketName;
+    string[] outcomes; // ["DOWN", "UP"]
+    string[] tokenNames; // two names, for DOWN and UP
+    uint256 lowerBound; // with 18 decimals
+    uint256 upperBound; // with 18 decimals
+    uint256 minBond;
+    uint32 openingTime;
+    string category;
+    string lang;
+}
+
+struct DeploySessionParams {
+    ParentCategoricalConfig parent;
+    ChildScalarConfig[] children;
+    bool multiCategoricalParent; // true if several items can be selected
+    string metadataUri;
+}
+```
+
+The parent market needs at least two items and exactly one child per item, in the same order. Token names can have up to 31 bytes, and `upperBound` must be higher than `lowerBound`.
+
+<Warning>
+The contract does not check that the bounds use 18 decimals or that `openingTime` is in the future. A session with wrong values is created without an error.
+</Warning>
+
+The metadata file is JSON with three fields:
+
+- `schemaVersion`: 1
+- `session`: `title`, `description`, `heroImage`, `itemName`, `itemNamePlural`, `blocks`, and optionally `icon`
+- `children`: one entry per item, with `outcomeIndex`, `displayName`, `color`, and `blocks`
+
+`heroImage` and `icon` are `/ipfs/<CID>` paths, and `color` is a hex color such as `#a351f1`. `blocks` is a list of markdown blocks (`type`, `body`) or image blocks (`type`, `label`, `url`), and can be empty. The types are in [`types.ts`](https://github.com/kleros/foresight/blob/master/packages/session-metadata/src/types.ts).
 
 For example, Devcon 8 session 13 uses this [metadata file](https://cdn.kleros.link/ipfs/QmSHHi9crsPASKMCZfxRBJ5T2DXa3nsdy8UEfhoitqNk4p) and these questions:
 
 - **Parent:** "Which Devcon 8 events in Mumbai on Sun 1 – Tue 3 Nov will be rated by Kleros Coop members?"
-- **Child:** "What average percentile rating will Kleros Coop members give to DeFi Security Summit 2026? [%]", with bounds 0 and 100
+- **Child:** "What average percentile rating will Kleros Coop members give to DeFi Security Summit 2026? [%]", with bounds 0 and 100. Bounds use 18 decimals, so 100 is `100000000000000000000` on-chain
+
+SessionFactory creates only the markets. Swapr pools and their liquidity are added separately.
+
+---
+
+## Read a Market
+
+| Method | Contract | Returns |
+|---|---|---|
+| `sessionCount()` | SessionFactory | Number of sessions. IDs run from 0 to `sessionCount() - 1` |
+| `marketName()` | Market | The question |
+| `parentOutcome()` | Child market | Index of its item in the parent market |
+| `numOutcomes()`, `outcomes(uint256)` | Market | Number and names of the outcomes, without "invalid" |
+| `wrappedOutcome(uint256)` | Market | ERC-20 address of an outcome token, plus its wrapper data. The "invalid" token is at index `numOutcomes()` |
+| `parentWrappedOutcome()` | Child market | The same two values for the item token |
+| `lowerBound()`, `upperBound()` | Child market | Score limits, with 18 decimals |
+| `templateId()` | Market | 1 for scalar, 2 for categorical, 3 for multi-categorical |
+| `questionsIds()` | Market | `bytes32[]` with the Reality.eth question ID at index 0 |
+| `conditionId()` | Market | ID of the market in ConditionalTokens. The market is resolved when `payoutDenominator(conditionId)` on ConditionalTokens is above 0 |
 
 ---
 
@@ -83,7 +149,7 @@ The app gives each user a trade wallet, a TradeExecutor contract that only its o
 | `batchExecute((address,bytes)[])` | TradeExecutor | Runs a list of calls |
 | `batchValueExecute((address,uint256,bytes)[])` | TradeExecutor | Same, with an xDAI value for each call |
 
-If one call in a batch fails, the whole batch reverts.
+If one call in a batch fails, the whole batch reverts. To take tokens out, call `transfer` on the token through `batchExecute`. The trade wallet is optional: the calls below work from any address.
 
 ---
 
@@ -92,7 +158,7 @@ If one call in a batch fails, the whole batch reverts.
 1. **Fund the wallet.** Send sDAI, or call `depositXDAI(receiver)` on the sDAI adapter with xDAI
 2. **Split sDAI into item tokens.** Approve sDAI to GnosisRouter, then call `splitPosition(sDAI, parentMarket, amount)`
 3. **Split an item token into UP and DOWN.** Approve the **item token** to GnosisRouter, then call `splitPosition(sDAI, childMarket, amount)`. The first argument is still sDAI, but the router takes the item token. Passing the item token as the first argument reverts. Read its address from `parentWrappedOutcome()` on the child market
-4. **Trade on Swapr.** Use `exactInputSingle` on the Swapr router to trade DOWN for UP if your estimate is higher than the market, or UP for DOWN if it is lower. Set `amountOutMinimum` to protect against slippage
+4. **Trade on Swapr.** There is no pool between UP and DOWN. Each one trades against the item token, so the trade takes two swaps with `exactInputSingle` on the Swapr router. If your estimate is higher than the market, swap DOWN for the item token, then swap the item token for UP. If it is lower, swap UP for the item token, then the item token for DOWN. Approve the token you sell to the Swapr router before each swap, and set `amountOutMinimum` to protect against slippage
 
 The Swapr router runs Algebra, so `exactInputSingle` has no `fee` field, unlike Uniswap V3:
 
@@ -104,11 +170,17 @@ struct ExactInputSingleParams {
     uint256 deadline;
     uint256 amountIn;
     uint256 amountOutMinimum;
-    uint160 limitSqrtPrice;
+    uint160 limitSqrtPrice; // 0 for no price limit
 }
 ```
 
-`mergePositions(sDAI, market, amount)` reverses a split. It takes the same amount of **every** outcome token of the market, including the "invalid" token you received in the split, and each one needs an approval to GnosisRouter. UP, DOWN, and invalid merge back into the item token. All item tokens plus the parent's invalid token merge back into sDAI. Without the invalid token, the call reverts.
+To read the market's estimate, get the item token/UP pool with `poolByPair(tokenA, tokenB)` on the Swapr factory. A zero address means that the pool does not exist. The first value of `globalState()` on the pool is the square root price, and `p = (sqrtPrice / 2^96)^2`. If UP is `token0()` of the pool, one UP costs `p` item tokens. If not, it costs `1 / p`. The estimate is `lowerBound + UP price * (upperBound - lowerBound)`. An UP price of 0.75 with bounds 0 and 100 is an estimate of 75. If `liquidity()` is 0, the pool has no liquidity at that price.
+
+Foresight Credits are spent with `execute(to, data, amount, outputToken)` on CreditsManager. It burns the caller's credits and pays for a swap from sDAI on the Swapr router, and the caller must receive the output. The app swaps to wrapped xDAI, unwraps it, and calls `splitFromBase(parentMarket)` on GnosisRouter, which takes xDAI.
+
+`exactInputSingle` returns the amount received. Simulate the call first to set `amountOutMinimum` and the amount of the second swap.
+
+`mergePositions(sDAI, market, amount)` reverses a split. It takes the same amount of **every** outcome token of the market, including the "invalid" token you received in the split, and each one needs an approval to GnosisRouter. UP, DOWN, and invalid merge back into the item token. All item tokens plus the parent's invalid token merge back into sDAI. Without the invalid token, the call reverts. After a trade, your smallest balance is the most you can merge.
 
 Trading does not stop on-chain when a market's question opens on Reality.eth. The tokens can still be traded after that. The Devcon 8 questions opened on 7 November 2026, for example, and one of their markets was [traded on 11 November](https://gnosisscan.io/tx/0x24405922292a5d8206671e1aeb3bc66b4bab9c2d39aa7319fcee01988f65d443).
 
@@ -118,18 +190,25 @@ Trading does not stop on-chain when a market's question opens on Reality.eth. Th
 
 Each market has a question on Reality.eth. After the question opens, anyone can answer it with a bond in xDAI. Anyone can replace that answer by posting at least double the bond. The answer is final when 3.5 days (302,400 seconds) pass without a new one.
 
-Answers are posted with `submitAnswer(bytes32 question_id, bytes32 answer, uint256 max_previous)`, with the bond as the value. Read the question ID from `questionsIds()` on the market. The answer is encoded by market type:
+Answers are posted with `submitAnswer(bytes32 question_id, bytes32 answer, uint256 max_previous)`, with the bond as the value. Read the question ID from `questionsIds()` on the market. The call reverts if the current bond is higher than `max_previous`, and 0 turns this check off. The answer is a 32-byte number, left-padded with zeros, and depends on the market type:
 
 | Market | Answer |
 |---|---|
 | Categorical parent | Index of the selected item |
 | Multi-categorical parent | Bitmask of the selected items. Items 0 and 2 are `0b101`, which is 5 |
 | Scalar child | The score with 18 decimals. A score of 66.67 is `66670000000000000000` |
+| Any market, "invalid" | `0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff` |
+
+Reality.eth has these read methods, each with the question ID as the argument: `getOpeningTS`, `getMinBond`, `getBond`, `getBestAnswer`, `getFinalizeTS`, `isFinalized`, and `isPendingArbitration`.
+
+To get a bond back, call `claimWinnings(question_id, history_hashes, addrs, bonds, answers)` on Reality.eth after the answer is final, then `withdraw()`. The arrays list every answer from last to first, and the values are in the `LogNewAnswer` events. Each entry in `history_hashes` is the history hash from before that answer, so the last entry is 32 zero bytes. If arbitration decided the question, the arbitrator's answer is also in the list, with a bond of 0.
 
 After the answer is final, anyone can call `resolve()` on the market to report the result to ConditionalTokens. Then the tokens can be redeemed:
 
 - **Item tokens:** `GnosisRouter.redeemPositions(sDAI, parentMarket, outcomeIndexes, amounts)`
 - **UP and DOWN tokens, down to sDAI:** `ConditionalRouter.redeemConditionalToCollateral(sDAI, childMarket, outcomeIndexes, parentOutcomeIndexes, amounts)`
+
+Approve each token to the router you call: GnosisRouter for the first, ConditionalRouter for the second. `outcomeIndexes` and `amounts` have one entry per token. `outcomeIndexes` holds the index of each token in its market. `parentOutcomeIndexes` holds only the index of the item in the parent market. To redeem UP tokens of item 0, pass `[1]`, `[0]`, and `[amount]`. To redeem DOWN and UP of item 0 together, pass `[0, 1]`, `[0]`, and `[amountDown, amountUp]`. This call needs both the child and the parent market to be resolved. With a child market, `GnosisRouter.redeemPositions` turns DOWN and UP into item tokens instead.
 
 Each UP token redeems for `(score - lowerBound) / (upperBound - lowerBound)` of an item token, and each DOWN token for the rest. A score at or below `lowerBound` pays only DOWN, and a score at or above `upperBound` pays only UP. If `n` items are selected, each selected item token redeems for `1 / n` sDAI. Tokens of items that are not selected redeem for nothing. If the final answer is "invalid", or a parent market ends with no item selected, only the invalid token pays out.
 
@@ -144,13 +223,13 @@ A disputed answer does not go to Kleros by itself. Someone has to request arbitr
     Anyone calls `requestArbitration(questionID, maxPrevious)` on the Seer Realitio foreign proxy and pays the arbitration fee in ETH. Read the fee from `getDisputeFee(questionID)`. It was 0.1674 ETH on 15 December 2026. The request is rejected if the current bond is higher than `maxPrevious`. A value of 0 turns this check off.
   </Step>
   <Step title="Freeze on Gnosis">
-    The request crosses the bridge to the home proxy on Gnosis, and Reality.eth stops accepting answers to that question.
+    The request crosses the bridge to the home proxy on Gnosis, and Reality.eth stops accepting answers to that question. Anyone then calls `handleNotifiedRequest(questionID, requester)` on the home proxy to send the confirmation back. `requester` is the address that requested arbitration. `requests(questionID, requester)` on the home proxy shows the status: 2 notified, 3 waiting for the ruling, 4 ruled, 5 finished.
   </Step>
   <Step title="Dispute on Ethereum">
-    The confirmation crosses back, and the foreign proxy creates a dispute in KlerosLiquid, in the General Court with 31 jurors. The ruling can be appealed.
+    The message from Gnosis is delivered with `executeSignatures(data, signatures)` on the bridge contract on Ethereum ([`0x4C36d2919e407f0Cc2Ee3c993ccF8ac26d9CE64e`](https://etherscan.io/address/0x4C36d2919e407f0Cc2Ee3c993ccF8ac26d9CE64e)). The foreign proxy then creates a dispute in KlerosLiquid, in the General Court with 31 jurors. `arbitrationRequests(arbitrationID, requester)` on the foreign proxy returns the dispute ID. The ruling can be appealed with `fundAppeal(arbitrationID, ruling)` on the foreign proxy, where `arbitrationID` is the question ID as a number and `ruling` is the answer plus 1. After the ruling, `withdrawFeesAndRewardsForAllRounds(arbitrationID, beneficiary, ruling)` pays back contributions and rewards.
   </Step>
   <Step title="Ruling back to Gnosis">
-    The final ruling crosses the bridge and becomes the final answer on Reality.eth.
+    Anyone calls `passPeriod(disputeID)` on KlerosLiquid when the appeal period is over, then `executeRuling(disputeID)`, and the ruling crosses the bridge. Anyone then calls `reportArbitrationAnswer(questionID, lastHistoryHash, lastAnswer, lastAnswerer)` on the home proxy, which makes it the final answer on Reality.eth. The last three arguments describe the last answer: its history hash from before it, the answer, and the address that gave it. The final answer is the ruling minus 1, and ruling 0 becomes "invalid".
   </Step>
 </Steps>
 
@@ -205,6 +284,109 @@ Anyone can create a session, so see [foresight.kleros.io](https://foresight.kler
 - Foresight Credits as a way to pay for predictions
 - Batch redeem
 - Email notifications, with an unsubscribe page
+
+---
+
+## ABI
+
+Every function and event on this page, by contract:
+
+```ts
+import { parseAbi } from "viem";
+
+export const foresightAbi = parseAbi([
+  // SessionFactory
+  "struct ParentCategoricalConfig { string marketName; string[] outcomes; string[] tokenNames; string category; string lang; uint256 minBond; uint32 openingTime; }",
+  "struct ChildScalarConfig { uint256 parentOutcomeIndex; string marketName; string[] outcomes; string[] tokenNames; uint256 lowerBound; uint256 upperBound; uint256 minBond; uint32 openingTime; string category; string lang; }",
+  "struct DeploySessionParams { ParentCategoricalConfig parent; ChildScalarConfig[] children; bool multiCategoricalParent; string metadataUri; }",
+  "struct Session { address deployer; address parentMarket; address[] childMarkets; uint64 openedAt; uint64 completedAt; uint256 expectedChildCount; string metadataUri; }",
+  "function sessionCount() view returns (uint256)",
+  "function getSession(uint256 sessionId) view returns (Session session)",
+  "function deploySession(DeploySessionParams params) returns (uint256 sessionId, address parentAddress, address[] childMarkets)",
+  "function openPhasedSession(ParentCategoricalConfig parent, bool multiCategoricalParent, string metadataUri) returns (uint256 sessionId, address parentAddress)",
+  "function deploySessionChildBatch(uint256 sessionId, ChildScalarConfig[] childBatch)",
+  "event ParentMarketDeployed(uint256 indexed sessionId, address indexed deployer, address indexed parentMarket, uint256 outcomeCount, string metadataUri)",
+  "event ChildMarketDeployed(uint256 indexed sessionId, uint256 indexed parentOutcomeIndex, address indexed childMarket, address parentMarket)",
+  // Market
+  "function marketName() view returns (string)",
+  "function numOutcomes() view returns (uint256)",
+  "function outcomes(uint256 index) view returns (string)",
+  "function wrappedOutcome(uint256 index) view returns (address token, bytes data)",
+  "function parentWrappedOutcome() view returns (address token, bytes data)",
+  "function parentMarket() view returns (address)",
+  "function parentOutcome() view returns (uint256)",
+  "function lowerBound() view returns (uint256)",
+  "function upperBound() view returns (uint256)",
+  "function templateId() view returns (uint256)",
+  "function questionsIds() view returns (bytes32[])",
+  "function conditionId() view returns (bytes32)",
+  "function resolve()",
+  // sDAI and outcome tokens
+  "function approve(address spender, uint256 amount) returns (bool)",
+  "function transfer(address to, uint256 amount) returns (bool)",
+  "function balanceOf(address owner) view returns (uint256)",
+  // sDAI adapter
+  "function depositXDAI(address receiver) payable returns (uint256)",
+  // GnosisRouter
+  "function splitPosition(address collateralToken, address market, uint256 amount)",
+  "function splitFromBase(address market) payable",
+  "function mergePositions(address collateralToken, address market, uint256 amount)",
+  "function redeemPositions(address collateralToken, address market, uint256[] outcomeIndexes, uint256[] amounts)",
+  // ConditionalRouter
+  "function redeemConditionalToCollateral(address collateralToken, address market, uint256[] outcomeIndexes, uint256[] parentOutcomeIndexes, uint256[] amounts)",
+  // ConditionalTokens
+  "function payoutDenominator(bytes32 conditionId) view returns (uint256)",
+  // TradeExecutorFactory
+  "function createExecutor() returns (address executor)",
+  "function executorOf(address owner) view returns (address executor)",
+  // TradeExecutor
+  "struct Call { address to; bytes data; }",
+  "struct ValueCall { address to; uint256 value; bytes data; }",
+  "function batchExecute(Call[] calls)",
+  "function batchValueExecute(ValueCall[] calls) payable",
+  // Swapr router
+  "struct ExactInputSingleParams { address tokenIn; address tokenOut; address recipient; uint256 deadline; uint256 amountIn; uint256 amountOutMinimum; uint160 limitSqrtPrice; }",
+  "function exactInputSingle(ExactInputSingleParams params) payable returns (uint256 amountOut)",
+  // Swapr factory
+  "function poolByPair(address tokenA, address tokenB) view returns (address pool)",
+  // Swapr pool
+  "function globalState() view returns (uint160 price, int24 tick, uint16 fee, uint16 timepointIndex, uint8 communityFeeToken0, uint8 communityFeeToken1, bool unlocked)",
+  "function token0() view returns (address)",
+  "function liquidity() view returns (uint128)",
+  // CreditsManager
+  "function execute(address to, bytes data, uint256 amount, address outputToken)",
+  // Reality.eth (balanceOf is the same as above)
+  "function submitAnswer(bytes32 question_id, bytes32 answer, uint256 max_previous) payable",
+  "function claimWinnings(bytes32 question_id, bytes32[] history_hashes, address[] addrs, uint256[] bonds, bytes32[] answers)",
+  "function withdraw()",
+  "function getOpeningTS(bytes32 question_id) view returns (uint32)",
+  "function getMinBond(bytes32 question_id) view returns (uint256)",
+  "function getBond(bytes32 question_id) view returns (uint256)",
+  "function getBestAnswer(bytes32 question_id) view returns (bytes32)",
+  "function getFinalizeTS(bytes32 question_id) view returns (uint32)",
+  "function getHistoryHash(bytes32 question_id) view returns (bytes32)",
+  "function isFinalized(bytes32 question_id) view returns (bool)",
+  "function isPendingArbitration(bytes32 question_id) view returns (bool)",
+  "event LogNewAnswer(bytes32 answer, bytes32 indexed question_id, bytes32 history_hash, address indexed user, uint256 bond, uint256 ts, bool is_commitment)",
+  // Seer Realitio foreign proxy
+  "function getDisputeFee(bytes32 questionID) view returns (uint256)",
+  "function requestArbitration(bytes32 questionID, uint256 maxPrevious) payable",
+  "function arbitrationRequests(uint256 arbitrationID, address requester) view returns (uint8 status, uint248 deposit, uint256 disputeID, uint256 answer)",
+  "function fundAppeal(uint256 arbitrationID, uint256 ruling) payable returns (bool)",
+  "function getFundingStatus(uint256 arbitrationID, uint256 round, uint256 ruling) view returns (uint256 raised, bool fullyFunded)",
+  "function withdrawFeesAndRewardsForAllRounds(uint256 arbitrationID, address beneficiary, uint256 ruling)",
+  // Seer Realitio home proxy
+  "function requests(bytes32 questionID, address requester) view returns (uint8 status, bytes32 arbitratorAnswer)",
+  "function handleNotifiedRequest(bytes32 questionID, address requester)",
+  "function reportArbitrationAnswer(bytes32 questionID, bytes32 lastHistoryHash, bytes32 lastAnswer, address lastAnswerer)",
+  // Ethereum bridge
+  "function executeSignatures(bytes data, bytes signatures)",
+  // KlerosLiquid
+  "function disputeStatus(uint256 disputeID) view returns (uint8)",
+  "function passPeriod(uint256 disputeID)",
+  "function executeRuling(uint256 disputeID)",
+]);
+```
 
 ---
 
