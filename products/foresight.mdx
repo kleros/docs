@@ -9,7 +9,7 @@ description: "Kleros Foresight is a futarchy prediction market platform where pa
 
 <Note>**Experimental** Kleros Foresight is currently running its first public experiments. The platform is under active development and features may change.</Note>
 
-**Kleros Foresight** is a prediction market platform where people stake real value on the outcomes they expect. It helps communities and organizations make better decisions by turning the crowd's collective judgment into reliable estimates. It is built on [Seer](https://seer.pm) for the markets, and uses Kleros Court to resolve outcomes when they are contested.
+**Kleros Foresight** is a prediction market platform where people stake real value on the outcomes they expect. It helps communities and organizations make better decisions by turning the crowd's collective judgment into reliable estimates. It is built on [Seer](https://seer.pm) for the markets, and uses Kleros Court to resolve outcomes when someone requests arbitration. It runs on Gnosis Chain, and arbitration takes place in Kleros Court on Ethereum.
 
 Foresight applies **futarchy**, an idea proposed by economist Robin Hanson: instead of voting directly on a decision, participants bet on which option will lead to a better result, and the market prices reveal the crowd's best estimate. Foresight brings this on-chain, with Kleros as the backstop for disputed results.
 
@@ -22,7 +22,7 @@ Foresight applies **futarchy**, an idea proposed by economist Robin Hanson: inst
     Participants stake real value behind their predictions, creating reliable crowd estimates
   </Card>
   <Card title="Dispute Resolution" icon="gavel">
-    When market outcomes are contested, Kleros Court jurors make the final call
+    When an answer is contested, anyone can request arbitration and Kleros Court jurors make the final call
   </Card>
   <Card title="Futarchy Sessions" icon="puzzle-piece">
     Orchestrates end-to-end futarchy prediction market sessions for collective decision-making
@@ -39,7 +39,7 @@ Kleros Foresight combines three layers of decentralized infrastructure:
 flowchart LR
     A[Participants] -->|Make predictions| B[Seer]
     B -->|Market resolves| C[Reality.eth]
-    C -->|If disputed| D[Kleros Court]
+    C -->|If arbitration is requested| D[Kleros Court]
 
     style A fill:#f9f9f9,stroke:#333
     style B fill:#e8f4fd,stroke:#4a90d9
@@ -49,9 +49,9 @@ flowchart LR
 
 **[Seer](https://seer.pm)** provides the prediction market infrastructure. It uses Gnosis Chain's conditional token framework to create markets where participants buy and sell outcome tokens representing their predictions.
 
-**[Reality.eth](/products/reality)** handles the oracle layer. When a market closes, anyone can submit an answer by posting a bond. Others can challenge by doubling that bond, creating an economic escalation that filters out low-confidence answers.
+**[Reality.eth](/products/reality)** handles the oracle layer. Once a market's question opens, anyone can submit an answer by posting a bond. Others can challenge by at least doubling that bond, creating an economic escalation that filters out low-confidence answers. An answer becomes final when 3.5 days pass without a new one.
 
-**[Kleros Court](/court/overview)** is the final arbitration layer. If a Reality.eth answer is disputed beyond the bond escalation threshold, randomly selected Kleros jurors evaluate the evidence and deliver a ruling. Most markets resolve without a dispute, in which case Kleros Court is not involved at all.
+**[Kleros Court](/court/overview)** is the final arbitration layer. At any point before an answer becomes final, anyone can request arbitration by paying the arbitration fee on Ethereum. Randomly selected Kleros jurors then evaluate the evidence and deliver a ruling. If nobody requests arbitration, Kleros Court is not involved at all.
 
 <Steps>
   <Step title="Trading Period">
@@ -64,7 +64,7 @@ flowchart LR
     The selected items are evaluated (e.g., a judge watches and rates the movies). The results are submitted to Reality.eth as oracle answers.
   </Step>
   <Step title="Resolution & Redemption">
-    If the oracle answers go unchallenged, the markets resolve and participants can redeem their tokens. If answers are disputed, Kleros Court makes the final ruling. Participants who predicted more accurately than the market profit; those who were less accurate take losses.
+    Once the oracle answers are final, the markets resolve and participants can redeem their tokens. If someone requests arbitration on an answer, Kleros Court makes the final ruling. Participants who predicted more accurately than the market profit; those who were less accurate take losses.
   </Step>
 </Steps>
 
@@ -78,21 +78,27 @@ At resolution, UP and DOWN tokens do not redeem directly to a stablecoin. They r
 
 ---
 
-## Current Experiments
+## Experiments
 
 ### Movie Score Predictions
 
 Kleros Foresight's movie experiments ask participants to predict the percentile score a judge will give to a set of nominated movies after watching them. At the end of the trading period, only a subset of the nominated movies is selected for evaluation: the ones with the highest market estimates, one chosen at random, and one the judge picks. This is a direct implementation of Distilled Human Judgment, where the crowd evaluates every item through market prices, but only a small subset needs actual human assessment.
 
-Round 3 is the current live session. Participants need a Web3 wallet on Gnosis Chain with xDAI or sDAI to take part. Verified humans on [Proof of Humanity](/products/proof-of-humanity) or Seer community members can also use monthly Seer credits to participate.
+Three movie rounds have been opened, with 16, 20, and 20 movies. In these rounds, verified humans on [Proof of Humanity](/products/proof-of-humanity) and Seer community members could also use monthly Seer credits to participate.
 
-See [foresight.kleros.io](https://foresight.kleros.io) for the current session and its nominated movies.
+### Devcon Predictions
+
+Two sessions asked which side event would be chosen for Devcon out of 7 options, and predicted its attendance and its rating. For Devcon 8 in November 2026, three sessions covered 75 events and asked which ones Kleros Coop members would rate, and what rating they would give.
+
+### Current Sessions
+
+Anyone can [create a session](https://foresight.kleros.io/create). See [foresight.kleros.io](https://foresight.kleros.io) for the sessions that are open now.
 
 ---
 
 ## Foresight in Kleros Governance
 
-Kleros uses its own futarchy tooling for protocol governance. [**KIP-76**](https://forum.kleros.io/t/kip-76-futarchy-based-governance-rule-for-pnk-minting/1347/1) introduced a rule requiring futarchy evaluation for any proposal that would increase PNK token supply. This means that before PNK can be minted, a prediction market must indicate that the minting would not harm PNK's value. [**KIP-84**](https://forum.kleros.io/c/votes/5) further refined the evaluation parameters.
+Kleros also uses futarchy for its own protocol governance. [**KIP-76**](https://forum.kleros.io/t/kip-76-futarchy-based-governance-rule-for-pnk-minting/1347/1) introduced a rule requiring futarchy evaluation for any proposal that would increase PNK token supply. This means that before PNK can be minted, a prediction market must indicate that the minting would not harm PNK's value. These evaluations run on Futarchy.fi and Seer, not in Foresight sessions. [**KIP-84**](https://forum.kleros.io/t/kip-84-increase-the-twap-window-for-the-futarchy-test/1412) proposes measuring the average market price over the last 7 days of the vote instead of the last 24 hours.
 
 This makes Kleros one of the first protocols to use prediction markets as a constitutional safeguard in its own governance.
 
@@ -115,11 +121,13 @@ Keep a small amount of xDAI reserved specifically for gas. If you convert everyt
 
 ## Learn More
 
+These guides were written for the first movie round. The current app may look different.
+
 <CardGroup cols={2}>
-  <Card title="Beginner Guide" icon="book-open" href="https://docs.google.com/document/d/1ZuOspW3Yu5dtmWw1tFTJS9cImJfhY2oS1qKdrNNrRbA/edit?tab=t.0">
+  <Card title="Beginner Guide (movie round 1)" icon="book-open" href="https://docs.google.com/document/d/1ZuOspW3Yu5dtmWw1tFTJS9cImJfhY2oS1qKdrNNrRbA/edit?tab=t.0">
     Step-by-step walkthrough: connecting your wallet, making predictions, and reading your positions
   </Card>
-  <Card title="Advanced Guide" icon="graduation-cap" href="https://docs.google.com/document/d/1S9qU5EgcbNlTM5us39snNasle_sE4Z3n2RLzZPtH7Cc/edit?tab=t.0">
+  <Card title="Advanced Guide (movie round 1)" icon="graduation-cap" href="https://docs.google.com/document/d/1S9qU5EgcbNlTM5us39snNasle_sE4Z3n2RLzZPtH7Cc/edit?tab=t.0">
     Token mechanics, trade wallets, fill-to-price-cap, portfolio math, and resolution scenarios
   </Card>
 </CardGroup>
@@ -128,9 +136,12 @@ Keep a small amount of xDAI reserved specifically for gas. If you convert everyt
 
 ## What's Next?
 
-<CardGroup cols={3}>
+<CardGroup cols={2}>
   <Card title="Open Kleros Foresight" icon="arrow-right" href="https://foresight.kleros.io/">
-    Start making predictions in the current session
+    Browse sessions and make predictions
+  </Card>
+  <Card title="Build with Foresight" icon="code" href="/developers/products/foresight/overview">
+    Contracts, creating a session, resolution, and worked examples
   </Card>
   <Card title="Seer Docs" icon="book" href="https://seer-3.gitbook.io/seer-documentation">
     Learn about the underlying prediction market infrastructure

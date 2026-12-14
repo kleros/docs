@@ -9,7 +9,7 @@ description: "Kleros Foresight es una plataforma de mercados de predicción basa
 
 <Note>**Experimental** Kleros Foresight está llevando a cabo sus primeros experimentos públicos. La plataforma está en desarrollo activo y sus funciones pueden cambiar.</Note>
 
-**Kleros Foresight** es una plataforma de mercados de predicción en la que las personas apuestan valor real por los resultados que esperan. Ayuda a comunidades y organizaciones a tomar mejores decisiones al convertir el juicio colectivo en estimaciones fiables. Se construye sobre [Seer](https://seer.pm) para los mercados y utiliza Kleros Court para resolver los resultados cuando se impugnan.
+**Kleros Foresight** es una plataforma de mercados de predicción en la que las personas apuestan valor real por los resultados que esperan. Ayuda a comunidades y organizaciones a tomar mejores decisiones al convertir el juicio colectivo en estimaciones fiables. Se construye sobre [Seer](https://seer.pm) para los mercados y utiliza Kleros Court para resolver los resultados cuando alguien solicita arbitraje. Funciona en Gnosis Chain, y el arbitraje se realiza en Kleros Court en Ethereum.
 
 Foresight aplica la **futarquía**, una idea propuesta por el economista Robin Hanson: en lugar de votar directamente una decisión, los participantes apuestan por qué opción dará un mejor resultado, y los precios del mercado revelan la mejor estimación colectiva. Foresight lleva esto a la cadena, con Kleros como respaldo para los resultados impugnados.
 
@@ -22,7 +22,7 @@ Foresight aplica la **futarquía**, una idea propuesta por el economista Robin H
     Los participantes respaldan sus predicciones con valor real, lo que genera estimaciones colectivas fiables
   </Card>
   <Card title="Resolución de disputas" icon="gavel">
-    Cuando se impugnan los resultados de un mercado, los jurados de Kleros Court toman la decisión final
+    Cuando se impugna una respuesta, cualquiera puede solicitar arbitraje y los jurados de Kleros Court toman la decisión final
   </Card>
   <Card title="Sesiones de futarquía" icon="puzzle-piece">
     Organiza de principio a fin sesiones de mercados de predicción con futarquía para la toma de decisiones colectiva
@@ -39,7 +39,7 @@ Kleros Foresight combina tres capas de infraestructura descentralizada:
 flowchart LR
     A[Participantes] -->|Hacen predicciones| B[Seer]
     B -->|El mercado se resuelve| C[Reality.eth]
-    C -->|Si se impugna| D[Kleros Court]
+    C -->|Si se solicita arbitraje| D[Kleros Court]
 
     style A fill:#f9f9f9,stroke:#333
     style B fill:#e8f4fd,stroke:#4a90d9
@@ -49,9 +49,9 @@ flowchart LR
 
 **[Seer](https://seer.pm)** proporciona la infraestructura de mercados de predicción. Utiliza el marco de tokens condicionales de Gnosis Chain para crear mercados en los que los participantes compran y venden tokens de resultado que representan sus predicciones.
 
-**[Reality.eth](/es/products/reality)** se encarga de la capa de oráculo. Cuando un mercado cierra, cualquiera puede enviar una respuesta depositando una fianza. Otras personas pueden impugnarla duplicando esa fianza, lo que crea una escalada económica que filtra las respuestas poco fiables.
+**[Reality.eth](/es/products/reality)** se encarga de la capa de oráculo. Cuando se abre la pregunta de un mercado, cualquiera puede enviar una respuesta depositando una fianza. Otras personas pueden impugnarla con al menos el doble de esa fianza, lo que crea una escalada económica que filtra las respuestas poco fiables. Una respuesta es definitiva cuando pasan 3,5 días sin una nueva.
 
-**[Kleros Court](/es/court/overview)** es la capa de arbitraje final. Si una respuesta de Reality.eth se impugna más allá del umbral de escalada de fianzas, jurados de Kleros seleccionados al azar evalúan las evidencias y emiten un fallo. La mayoría de los mercados se resuelven sin disputa, en cuyo caso Kleros Court no interviene en absoluto.
+**[Kleros Court](/es/court/overview)** es la capa de arbitraje final. En cualquier momento antes de que una respuesta sea definitiva, cualquiera puede solicitar arbitraje pagando la tasa de arbitraje en Ethereum. Entonces, jurados de Kleros seleccionados al azar evalúan las evidencias y emiten un fallo. Si nadie solicita arbitraje, Kleros Court no interviene en absoluto.
 
 <Steps>
   <Step title="Periodo de negociación">
@@ -64,7 +64,7 @@ flowchart LR
     Se evalúan los elementos seleccionados (por ejemplo, un juez ve y puntúa las películas). Los resultados se envían a Reality.eth como respuestas del oráculo.
   </Step>
   <Step title="Resolución y canje">
-    Si nadie impugna las respuestas del oráculo, los mercados se resuelven y los participantes pueden canjear sus tokens. Si se impugnan las respuestas, Kleros Court emite el fallo final. Los participantes que predijeron con más precisión que el mercado obtienen beneficios; los que fueron menos precisos sufren pérdidas.
+    Cuando las respuestas del oráculo son definitivas, los mercados se resuelven y los participantes pueden canjear sus tokens. Si alguien solicita arbitraje sobre una respuesta, Kleros Court emite el fallo final. Los participantes que predijeron con más precisión que el mercado obtienen beneficios; los que fueron menos precisos sufren pérdidas.
   </Step>
 </Steps>
 
@@ -78,21 +78,27 @@ En la resolución, los tokens UP y DOWN no se canjean directamente por una stabl
 
 ---
 
-## Experimentos actuales {#current-experiments}
+## Experimentos {#experiments}
 
 ### Predicciones de puntuaciones de películas {#movie-score-predictions}
 
 Los experimentos con películas de Kleros Foresight piden a los participantes que predigan el percentil de puntuación que un juez dará a un conjunto de películas nominadas después de verlas. Al final del periodo de negociación, solo se selecciona para su evaluación un subconjunto de las películas nominadas: las que tienen las estimaciones de mercado más altas, una elegida al azar y una que elige el juez. Es una implementación directa del juicio humano destilado (Distilled Human Judgment), en el que el colectivo evalúa cada elemento mediante los precios del mercado, pero solo un pequeño subconjunto necesita una valoración humana real.
 
-La ronda 3 es la sesión en vivo actual. Para participar, necesitas una billetera Web3 en Gnosis Chain con xDAI o sDAI. Los humanos verificados en [Proof of Humanity](/es/products/proof-of-humanity) o los miembros de la comunidad de Seer también pueden usar los créditos mensuales de Seer para participar.
+Se han abierto tres rondas de películas, con 16, 20 y 20 películas. En estas rondas, los humanos verificados en [Proof of Humanity](/es/products/proof-of-humanity) y los miembros de la comunidad de Seer también podían usar los créditos mensuales de Seer para participar.
 
-Consulta [foresight.kleros.io](https://foresight.kleros.io) para ver la sesión actual y sus películas nominadas.
+### Predicciones de Devcon {#devcon-predictions}
+
+Dos sesiones preguntaron qué evento paralelo se elegiría para Devcon entre 7 opciones, y predijeron su asistencia y su valoración. Para Devcon 8, en noviembre de 2026, tres sesiones cubrieron 75 eventos y preguntaron cuáles valorarían los miembros de Kleros Coop y qué puntuación les darían.
+
+### Sesiones actuales {#current-sessions}
+
+Cualquiera puede [crear una sesión](https://foresight.kleros.io/create). Consulta [foresight.kleros.io](https://foresight.kleros.io) para ver las sesiones abiertas ahora.
 
 ---
 
 ## Foresight en la gobernanza de Kleros {#foresight-in-kleros-governance}
 
-Kleros utiliza sus propias herramientas de futarquía para la gobernanza del protocolo. La [**KIP-76**](https://forum.kleros.io/t/kip-76-futarchy-based-governance-rule-for-pnk-minting/1347/1) introdujo una regla que exige una evaluación por futarquía para cualquier propuesta que aumente el suministro del token PNK. Esto significa que, antes de poder emitir PNK, un mercado de predicción debe indicar que la emisión no perjudicaría el valor del PNK. La [**KIP-84**](https://forum.kleros.io/c/votes/5) ajustó después los parámetros de evaluación.
+Kleros también utiliza la futarquía para la gobernanza de su propio protocolo. La [**KIP-76**](https://forum.kleros.io/t/kip-76-futarchy-based-governance-rule-for-pnk-minting/1347/1) introdujo una regla que exige una evaluación por futarquía para cualquier propuesta que aumente el suministro del token PNK. Esto significa que, antes de poder emitir PNK, un mercado de predicción debe indicar que la emisión no perjudicaría el valor del PNK. Estas evaluaciones se hacen en Futarchy.fi y Seer, no en sesiones de Foresight. La [**KIP-84**](https://forum.kleros.io/t/kip-84-increase-the-twap-window-for-the-futarchy-test/1412) propone medir el precio medio del mercado durante los últimos 7 días de la votación en lugar de las últimas 24 horas.
 
 Esto convierte a Kleros en uno de los primeros protocolos en utilizar los mercados de predicción como salvaguarda constitucional de su propia gobernanza.
 
@@ -115,11 +121,13 @@ Reserva una pequeña cantidad de xDAI específicamente para el gas. Si convierte
 
 ## Más información {#learn-more}
 
+Estas guías se escribieron para la primera ronda de películas. La aplicación actual puede verse distinta.
+
 <CardGroup cols={2}>
-  <Card title="Guía para principiantes" icon="book-open" href="https://docs.google.com/document/d/1ZuOspW3Yu5dtmWw1tFTJS9cImJfhY2oS1qKdrNNrRbA/edit?tab=t.0">
+  <Card title="Guía para principiantes (ronda 1 de películas)" icon="book-open" href="https://docs.google.com/document/d/1ZuOspW3Yu5dtmWw1tFTJS9cImJfhY2oS1qKdrNNrRbA/edit?tab=t.0">
     Recorrido paso a paso: conectar tu billetera, hacer predicciones y leer tus posiciones
   </Card>
-  <Card title="Guía avanzada" icon="graduation-cap" href="https://docs.google.com/document/d/1S9qU5EgcbNlTM5us39snNasle_sE4Z3n2RLzZPtH7Cc/edit?tab=t.0">
+  <Card title="Guía avanzada (ronda 1 de películas)" icon="graduation-cap" href="https://docs.google.com/document/d/1S9qU5EgcbNlTM5us39snNasle_sE4Z3n2RLzZPtH7Cc/edit?tab=t.0">
     Mecánica de los tokens, billeteras de negociación, llenado hasta el precio límite, cálculos de cartera y escenarios de resolución
   </Card>
 </CardGroup>
@@ -128,9 +136,12 @@ Reserva una pequeña cantidad de xDAI específicamente para el gas. Si convierte
 
 ## ¿Qué sigue? {#what’s-next}
 
-<CardGroup cols={3}>
+<CardGroup cols={2}>
   <Card title="Abrir Kleros Foresight" icon="arrow-right" href="https://foresight.kleros.io/">
-    Empieza a hacer predicciones en la sesión actual
+    Explora las sesiones y haz predicciones
+  </Card>
+  <Card title="Construye con Foresight" icon="code" href="/es/developers/products/foresight/overview">
+    Contratos, creación de una sesión, resolución y ejemplos reales
   </Card>
   <Card title="Documentación de Seer" icon="book" href="https://seer-3.gitbook.io/seer-documentation">
     Conoce la infraestructura de mercados de predicción subyacente

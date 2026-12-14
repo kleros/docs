@@ -3,42 +3,75 @@ title: "KlerosGovernor"
 description: "KlerosGovernor reference: on-chain governance contract that executes Snapshot-approved transaction lists, with Kleros Court arbitration for disputes."
 ---
 
-
-
 KlerosGovernor executes governance decisions made through off-chain voting (Snapshot). It uses Kleros arbitration to resolve disputes when multiple competing transaction lists are submitted.
+
+There are two versions. **V1** is in production on Ethereum Mainnet and Gnosis Chain. **V2** is deployed on the Arbitrum Sepolia testnet only. Everything below applies to both unless a version is named. For addresses and worked examples, see the [Governor developer page](/developers/products/governor/overview).
 
 ## How It Works
 
 1. **Submission Period**: Anyone can submit a list of transactions to execute, with a deposit
-2. **Approval Period**: If only one list is submitted, it's approved automatically. If multiple lists compete, a dispute is created on Kleros Court
-3. **Execution**: The approved list's transactions are executed on-chain
+2. **Approval Period**: Anyone can call `executeSubmissions()`. If only one list was submitted, it is approved. If multiple lists compete, a dispute is created on Kleros Court
+3. **Execution**: Anyone can call `executeTransactionList()` to run the approved list on-chain before `executionTimeout` passes
 
 ## Key Methods
 
-### `submitList(address[] _targets, uint256[] _values, bytes _data, uint256[] _dataLengths, string _description)`
-Submit a list of transactions for governance execution.
+### `submitList(address[] _target, uint256[] _value, bytes _data, uint256[] _dataSize, string _description)`
+Submit a list of transactions for governance execution. Payable: send at least `submissionBaseDeposit` plus the arbitration cost. Anything above that is refunded. `_data` is the calldata of all transactions joined together, and `_dataSize` is the length of each one in bytes. In V1, transactions must be sorted in ascending order of `keccak256(abi.encodePacked(target, value, data))`, or the call reverts.
 
-### `executeTransactionList(uint256 _listID, uint256 _cursor, uint256 _count)`
-Execute transactions from an approved list. Can be called in parts for gas management.
+### `withdrawTransactionList(uint256 _submissionID, bytes32 _listHash)`
+Withdraw your own list and recover the deposit. Only possible in the first half of `submissionTimeout`, counted from `lastApprovalTime`, and within `withdrawTimeout` of submitting. `_submissionID` is the position of the list in the current session, starting at 0.
 
 ### `executeSubmissions()`
-Trigger the approval process. If one list: approve it. If multiple: create a dispute.
+Close the submission period. With no list, it opens a new session. With one list, it approves the list and returns the deposit. With multiple lists, it creates a dispute. Reverts while the submission period is open or while a dispute is active.
+
+### `executeTransactionList(uint256 _listID, uint256 _cursor, uint256 _count)`
+Execute transactions from an approved list, starting at index `_cursor`. Can be called in parts for gas management. A `_count` of 0 runs to the end of the list. A transaction that fails is skipped and the call still succeeds, so check `getTransactionInfo` afterwards. Transactions already executed are not run again.
+
+### `rule(uint256 _disputeID, uint256 _ruling)`
+Called by the arbitrator to deliver the ruling. Ruling `n` approves the list at position `n - 1` in the session. Ruling 0 means "Refuse to Arbitrate" and approves nothing.
+
+### `fundAppeal(uint256 _submissionID)` (V1 only)
+Contribute to the appeal fees of one list in the current session. An appeal is created once two lists are fully funded. In V2, appeals are handled by the court.
+
+### `submitEvidence(string _evidenceURI)` (V1 only, not on every deployment)
+Submit evidence for the current session. Available on the Proof of Humanity, UBI, and Fork DAO governors. The Kleros DAO governor does not have it. In V2, evidence is handled by the court.
+
+## Read Methods
+
+| Method | Returns |
+|---|---|
+| `getCurrentSessionNumber()` | Number of the current session |
+| `getSubmittedLists(uint256 _session)` | IDs of the lists submitted in a session |
+| `getNumberOfTransactions(uint256 _listID)` | Number of transactions in a list |
+| `getTransactionInfo(uint256 _listID, uint256 _transactionIndex)` | Target, value, data, and whether the transaction was executed |
+| `getExpendableFunds()` | Balance available for executing transactions, without deposits and appeal fees |
+| `lastApprovalTime()` | Start time of the current session |
+| `getTotalSubmissionDeposit()` (V2 only) | Full deposit needed to submit a list |
 
 ## Parameters
 
 | Parameter | Description |
 |---|---|
-| `submissionBaseDeposit` | Base deposit required per list submission |
-| `submissionTimeout` | Duration of the submission period |
-| `executionTimeout` | Time window for executing approved transactions |
-| `withdrawTimeout` | Grace period for withdrawing execution deposits |
+| `submissionBaseDeposit` | Base deposit required per list submission. The arbitration cost is added on top |
+| `submissionTimeout` | Duration of the submission period, in seconds. Once a list is submitted, the period ends this long after the first list of the session |
+| `executionTimeout` | Time window for executing approved transactions, in seconds |
+| `withdrawTimeout` | Time after submitting a list during which its submitter can withdraw it, in seconds |
+| `sharedMultiplier`, `winnerMultiplier`, `loserMultiplier` (V1 only) | Extra stake added to the appeal cost, in basis points |
 
 ## Events
 
-| Event | Description |
-|---|---|
-| `SessionCreated` | New governance session started |
-| `ListSubmitted` | Transaction list submitted |
-| `Ruling` | Dispute resolved, winning list determined |
+| Event | Version | Description |
+|---|---|---|
+| `ListSubmitted` | V1, V2 | Transaction list submitted |
+| `Dispute` | V1 | Dispute created for a session with multiple lists |
+| `DisputeRequest` | V2 | Dispute created for a session with multiple lists |
+| `Ruling` | V1, V2 | Dispute resolved, winning list determined |
+| `MetaEvidence` | V1 | Dispute metadata set or updated |
+| `Evidence` | V1 | Evidence submitted, on the governors that support it |
 
-[View Source](https://github.com/kleros/governor-v2)
+No event is emitted when a session starts, when a single list is approved, or when a list is executed. Read the contract state instead.
+
+## Source
+
+- V1: [Kleros DAO governor, verified source](https://repo.sourcify.dev/1/0xe5bcEa6F87aAEe4a81f64dfDB4d30d400e0e5cf4) (Solidity 0.4.26)
+- V2: [github.com/kleros/governor-v2](https://github.com/kleros/governor-v2)
