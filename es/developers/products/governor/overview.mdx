@@ -138,9 +138,9 @@ Las transacciones se ejecutan en el orden de sus hashes, no en el orden en que l
 Cuando una sesión tiene dos o más listas, `executeSubmissions()` crea una disputa en el tribunal configurado en el gobernador, con una opción de fallo por lista.
 
 - **El fallo `n`** aprueba la lista en la posición `n - 1` de `getSubmittedLists(session)`. Quien la envió recibe todos los depósitos de la sesión menos el coste de arbitraje
-- **El fallo 0** significa "Refuse to Arbitrate". No se aprueba ninguna lista y los depósitos se quedan en el gobernador
+- **El fallo 0** significa "Refuse to Arbitrate". No se aprueba ninguna lista y los depósitos se quedan en el gobernador. La excepción es una lista que sea la única con sus tasas de apelación pagadas por completo: esa lista gana
 
-Cuando el tribunal llega a su periodo de ejecución, cualquiera puede llamar a `executeRuling(disputeID)` en KlerosLiquid. Esto llama a `rule` en el gobernador, que aprueba la lista ganadora y abre una nueva sesión. Los 7 días para ejecutar la lista empiezan en ese momento.
+Cualquiera puede pasar la disputa al siguiente periodo con `passPeriod(disputeID)` en KlerosLiquid, cuando termina el tiempo del periodo actual. El periodo de ejecución ha empezado cuando `disputeStatus(disputeID)` es 2. Cuando el tribunal llega a su periodo de ejecución, cualquiera puede llamar a `executeRuling(disputeID)` en KlerosLiquid. Esto llama a `rule` en el gobernador, que aprueba la lista ganadora y abre una nueva sesión. Los 7 días para ejecutar la lista empiezan en ese momento.
 
 **Qué comprueban los jurados.** La MetaEvidence de la disputa enlaza con las [Governor Dispute Guidelines](https://cdn.kleros.link/ipfs/QmPt2oTHCYZYUShuLxiK4QWH6sXPHjvgXTqMDpCShKogQY/KlerosGovernorPrimaryDocument.pdf), que son las mismas para los cuatro gobernadores. Se pide a los jurados que elijan la lista que aplique con más exactitud y de forma más completa las votaciones de Snapshot aprobadas antes del inicio de la sesión.
 

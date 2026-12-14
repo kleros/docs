@@ -138,9 +138,9 @@ Transactions run in hash order, not in the order you wrote them. If one transact
 When a session has two or more lists, `executeSubmissions()` creates a dispute in the court set by the governor, with one ruling option per list.
 
 - **Ruling `n`** approves the list at position `n - 1` in `getSubmittedLists(session)`. Its submitter receives all deposits of the session minus the arbitration cost
-- **Ruling 0** means "Refuse to Arbitrate". No list is approved and the deposits stay in the governor
+- **Ruling 0** means "Refuse to Arbitrate". No list is approved and the deposits stay in the governor. The exception is a list that is the only one with its appeal fees fully paid: that list wins
 
-Once the court reaches its execution period, anyone can call `executeRuling(disputeID)` on KlerosLiquid. It calls `rule` on the governor, which approves the winning list and opens a new session. The 7 days to execute the list start at that moment.
+Anyone can move the dispute to its next period with `passPeriod(disputeID)` on KlerosLiquid, when the time of the current period is over. The execution period has started when `disputeStatus(disputeID)` is 2. Once the court reaches its execution period, anyone can call `executeRuling(disputeID)` on KlerosLiquid. It calls `rule` on the governor, which approves the winning list and opens a new session. The 7 days to execute the list start at that moment.
 
 **What jurors check.** The dispute's MetaEvidence links to the [Governor Dispute Guidelines](https://cdn.kleros.link/ipfs/QmPt2oTHCYZYUShuLxiK4QWH6sXPHjvgXTqMDpCShKogQY/KlerosGovernorPrimaryDocument.pdf), which are the same for all four governors. Jurors are asked to pick the list that most accurately and completely enforces the Snapshot votes that passed before the session started.
 
