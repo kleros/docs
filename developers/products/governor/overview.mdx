@@ -1,30 +1,232 @@
 ---
 title: "Governor"
-description: "Developer overview of Kleros Governor V2, covering the on-chain KlerosGovernor contract, proposal lifecycle, and dispute-triggered arbitration flow."
+description: "Developer guide to Kleros Governor: contracts, parameters, encoding and executing a transaction list, disputes, worked examples, and Governor V2."
 ---
 
-Governor V2 is a V2 product. This page documents technical details only.
+Kleros Governor holds control over a DAO's contracts and executes transaction lists that implement its Snapshot votes. This page covers **V1**, which is in production on Ethereum Mainnet and Gnosis Chain. [Governor V2](#governor-v2) is on the Arbitrum Sepolia testnet only.
 
----
-
-## What is Governor V2
-
-- An on-chain governance contract (`KlerosGovernor`) for executing community decisions
-- Proposals go through a submission period, then are resolved via Kleros Court if disputed
-- Supports transaction simulations via Tenderly before submission
+For the product overview, see [Governor](/products/governor). For every method, parameter, and event, see the [KlerosGovernor reference](/reference/contracts/kleros-governor).
 
 ---
 
-## Architecture
+## Contracts
 
-- A pre-seeded dummy entry at `submissions[0]` reserves listID 0 for the "Refuse to Arbitrate" slot in the dispute template
-- Built against the v2 contracts package `^2.0.0-rc.2`, using the 3-parameter `DisputeRequest` signature
-- A full Foundry test suite covers KlerosGovernor end-to-end: 1,820 lines of test code across 15 files
-- Tenderly simulations run for transaction proposals before submission
-- Contracts and templates are deployed and verified, and the Governor contract lives in its own repository
+| DAO | Chain | Governor | Arbitrator |
+|---|---|---|---|
+| Kleros DAO | Ethereum | [`0xe5bcEa6F87aAEe4a81f64dfDB4d30d400e0e5cf4`](https://etherscan.io/address/0xe5bcEa6F87aAEe4a81f64dfDB4d30d400e0e5cf4) | KlerosLiquid |
+| Proof of Humanity | Ethereum | [`0x327a29fcE0a6490E4236240Be176dAA282EcCfdF`](https://etherscan.io/address/0x327a29fcE0a6490E4236240Be176dAA282EcCfdF) | KlerosLiquid |
+| UBI | Ethereum | [`0x7510c77163683448b8Dc8fe9e019d9482Be1ed2b`](https://etherscan.io/address/0x7510c77163683448b8Dc8fe9e019d9482Be1ed2b) | KlerosLiquid |
+| Fork DAO | Gnosis | [`0xf7dE5537eCD69a94695fcF4BCdBDeE6329b63322`](https://gnosisscan.io/address/0xf7dE5537eCD69a94695fcF4BCdBDeE6329b63322) | xKlerosLiquid |
+
+KlerosLiquid is the V1 court contract, at `0x988b3A538b618C7A603e1c11Ab82Cd16dbE28069` on Ethereum. xKlerosLiquid is at `0x9C1dA9A04925bDfDedf0f6421bC7EEa8305F9002` on Gnosis. All four governors are verified with Solidity 0.4.26.
+
+The Kleros DAO governor controls KlerosLiquid and the PolicyRegistry (`0xCf1f07713d5193FaE5c1653C9f61953D048BECe4`). KlerosLiquid controls the PNK token, so a transaction that mints PNK targets `KlerosLiquid.executeGovernorProposal` and not the token itself.
+
+---
+
+## Parameters
+
+Values read on-chain on 15 December 2026. They can change through governance, so read them from the contract before you use them.
+
+| Parameter | Ethereum governors | Fork DAO (Gnosis) |
+|---|---|---|
+| `submissionBaseDeposit` | 4.1 ETH | 15 xDAI |
+| `submissionTimeout` | 626,400 s (7.25 days) | 626,400 s (7.25 days) |
+| `executionTimeout` | 604,800 s (7 days) | 604,800 s (7 days) |
+| `withdrawTimeout` | 3,600 s (1 hour) | 3,600 s (1 hour) |
+| Court and jurors | Technical court (ID 4), 5 jurors | General Court (ID 0), 1 juror |
+| `sharedMultiplier` / `winnerMultiplier` / `loserMultiplier` | 10,000 / 10,000 / 20,000 | 10,000 / 10,000 / 20,000 |
+
+The deposit for a list is:
+
+```text
+deposit = submissionBaseDeposit + arbitrator.arbitrationCost(arbitratorExtraData)
+```
+
+On the Ethereum governors the arbitration cost is 0.13 ETH, so a list needs 4.23 ETH. Anything sent above the deposit is refunded.
+
+---
+
+## Session Timeline
+
+<Steps>
+  <Step title="Session opens">
+    A new session starts when the previous one ends. `lastApprovalTime` holds the start time and `getCurrentSessionNumber()` the session number.
+  </Step>
+  <Step title="Lists are submitted">
+    Once the first list is in, the session accepts lists for `submissionTimeout` counted from that first list. The same list cannot be submitted twice in one session.
+
+    If no list arrives within `submissionTimeout` of the session start, `submitList` reverts until someone calls `executeSubmissions()`, which opens a new session.
+  </Step>
+  <Step title="Withdrawal, if needed">
+    The submitter can call `withdrawTransactionList` within `withdrawTimeout` of submitting, and only during the first half of `submissionTimeout` counted from `lastApprovalTime`. A list submitted later than that cannot be withdrawn.
+  </Step>
+  <Step title="Session closes">
+    After the submission period, anyone calls `executeSubmissions()`. A single list is approved and its deposit returned. Two or more lists create a dispute.
+  </Step>
+  <Step title="List is executed">
+    Anyone calls `executeTransactionList` within `executionTimeout` of the approval. After that the approval has expired, and the transactions need a new list in a new session.
+  </Step>
+</Steps>
+
+---
+
+## Encode a List
+
+`submitList` takes the transactions as parallel arrays, with all calldata joined into one `bytes` value:
+
+```solidity
+function submitList(
+    address[] _target,
+    uint256[] _value,
+    bytes _data,
+    uint256[] _dataSize,
+    string _description
+) public payable;
+```
+
+Transactions must be sorted in ascending order of `keccak256(abi.encodePacked(target, value, data))`. Otherwise the call reverts with "The transactions are in incorrect order."
+
+This example uses [viem](https://viem.sh):
+
+```ts
+import { concat, encodePacked, keccak256, size, type Address, type Hex } from "viem";
+
+type Item = { title: string; to: Address; value: bigint; data: Hex };
+
+export function encodeList(items: Item[]) {
+  const sorted = items
+    .map((tx) => ({
+      ...tx,
+      hash: keccak256(encodePacked(["address", "uint256", "bytes"], [tx.to, tx.value, tx.data])),
+    }))
+    .sort((a, b) => (BigInt(a.hash) < BigInt(b.hash) ? -1 : 1));
+
+  return [
+    sorted.map((tx) => tx.to),
+    sorted.map((tx) => tx.value),
+    concat(sorted.map((tx) => tx.data)),
+    sorted.map((tx) => BigInt(size(tx.data))),
+    sorted.map((tx) => tx.title).join(","),
+  ] as const;
+}
+```
+
+The Governor app writes `_description` as the transaction titles joined with commas, in the sorted order. Its own encoder is in [`tx-hash.ts`](https://github.com/kleros/governor-snapshot/blob/master/src/util/tx-hash.ts).
+
+<Warning>
+Transactions run in hash order, not in the order you wrote them. If one transaction depends on another, check the sorted order before you submit. You can execute a dependent transaction separately with `_cursor` and `_count`, or in a second `executeTransactionList` call.
+</Warning>
+
+---
+
+## Check That a List Executed
+
+`executeTransactionList` does not revert when one of its transactions fails. It skips that transaction and continues. It also skips a transaction whose `value` is higher than `getExpendableFunds()`. A successful receipt does not mean that every transaction ran.
+
+1. Simulate each transaction with the governor as the sender before you execute
+2. Call `executeTransactionList(listID, 0, 0)` to run the full list
+3. For each index, read `getTransactionInfo(listID, index)` and check that `executed` is `true`
+4. If one is `false`, fix the cause and call `executeTransactionList` again before the approval expires. Transactions already executed are not repeated
+
+---
+
+## Disputes and Appeals
+
+When a session has two or more lists, `executeSubmissions()` creates a dispute in the court set by the governor, with one ruling option per list.
+
+- **Ruling `n`** approves the list at position `n - 1` in `getSubmittedLists(session)`. Its submitter receives all deposits of the session minus the arbitration cost
+- **Ruling 0** means "Refuse to Arbitrate". No list is approved and the deposits stay in the governor
+
+Once the court reaches its execution period, anyone can call `executeRuling(disputeID)` on KlerosLiquid. It calls `rule` on the governor, which approves the winning list and opens a new session. The 7 days to execute the list start at that moment.
+
+**What jurors check.** The dispute's [MetaEvidence](https://cdn.kleros.link/ipfs/Qmcdn1A2ud9RJNjB7DRdXiWKNYbryPXYNzWeficheamobW/metaEvidence.json) links to the [Governor Dispute Guidelines](https://cdn.kleros.link/ipfs/QmPt2oTHCYZYUShuLxiK4QWH6sXPHjvgXTqMDpCShKogQY/KlerosGovernorPrimaryDocument.pdf) (these are the Kleros DAO governor's files). Jurors are asked to pick the list that most accurately and completely enforces the Snapshot votes that passed before the session started.
+
+**Evidence.** The Proof of Humanity, UBI, and Fork DAO governors have `submitEvidence(string)`. The Kleros DAO governor does not: a call to it succeeds without recording anything.
+
+**Appeals.** Anyone can fund the appeal of a list with `fundAppeal(submissionID)`, where `submissionID` is the position of the list in the session, starting at 0. The full amount for one list is:
+
+```text
+total = appealCost + appealCost * multiplier / 10000
+```
+
+- `winnerMultiplier` applies to the list that won the last round, `loserMultiplier` to the others, and `sharedMultiplier` to every list if the last ruling was 0
+- A losing list must be funded in the first half of the appeal period
+- When two lists are fully funded, the appeal is created
+- If only one list is fully funded when the appeal period ends, that list wins, whatever the jurors ruled
+- After the session is resolved, contributors get their share back with `withdrawFeesAndRewards`
+
+---
+
+## Worked Examples
+
+### One list, executed
+
+[KIP-55](https://snapshot.box/#/s:kleros.eth/proposal/0x03bab79e5f5c23048494c81eea00dce54834c8fb221599cbf2a2a86fff5141ad) updated the court's random number generator with a list of one transaction.
+
+| Step | Transaction | Date |
+|---|---|---|
+| Submit list 6 | [`0x93151f23…4dac1`](https://etherscan.io/tx/0x93151f230d13e2cbb79131899690e5d60b351736b39e3af0a44de65d4c74dac1) | 27 Sep 2022 |
+| Approve | [`0xb80fb545…9da70`](https://etherscan.io/tx/0xb80fb545a6f9905d85f126a9dca05dfd29854b300d00f5df03bc66a041a9da70) | 7 Oct 2022 |
+| Execute | [`0xe8124a16…58ad4`](https://etherscan.io/tx/0xe8124a16019d4cde95c6516e37c6e6e691922bde3a88fd5c1ca41e5028558ad4) | 7 Oct 2022 |
+
+### An approval that expired
+
+List 2, which created a court and set its policy, was [submitted](https://etherscan.io/tx/0x8197112563e7375ebd395774ca3c1cfee5ed8f363cdbce546b59dd45cc598667) and then [approved](https://etherscan.io/tx/0x2929a98eb433844cd2934369f9b8916f49e6f1deb033831987e2503636251234) on 22 February 2021, but nobody executed it within 7 days. The same two transactions were [submitted again](https://etherscan.io/tx/0xff009451241970a89a2383746ba2560236f79393b6b2d933a9d70022379a9b12) as list 3 and [executed](https://etherscan.io/tx/0x1afd20eb0d16a96711356efb5191fd5ca956f7703968a7c349c902740cf03d7b) on 10 March 2021.
+
+### Two competing lists
+
+Lists 15 and 16 were submitted in the same session of the Kleros DAO governor, which created dispute 1672. The ruling was 2, so list 16 was approved.
+
+| Step | Transaction | Date |
+|---|---|---|
+| Submit list 16 (16 transactions) | [`0xff42366e…a8dbd`](https://etherscan.io/tx/0xff42366eefc19d2df58ab5c9eaa9bddd3816a2bcaa4938ceba004517d0aa8dbd) | 8 Jan 2026 |
+| Create dispute 1672 | [`0x6a70ce49…fd32a`](https://etherscan.io/tx/0x6a70ce49087d010d9e2932cf4d66b2cdf4e279cf7acc3a94418d3b5deb4fd32a) | 15 Jan 2026 |
+| Execute ruling 2 | [`0x19830fee…2ebef`](https://etherscan.io/tx/0x19830fee89c6c3bf42cf2f1749cbbce2a2d10e56225a8889cc222818c332ebef) | 25 Jan 2026 |
+| Execute item 12 | [`0xaba52427…68f5c`](https://etherscan.io/tx/0xaba524273322550c54b1f78ff2ca97ef47684e307e09d5000ec2ec4a6b168f5c) | 28 Jan 2026 |
+| Execute the rest | [`0x74186f05…06204`](https://etherscan.io/tx/0x74186f059710c8c219bfad52522ac76904c6cc0e8c4f0088a3265eb451b06204) | 28 Jan 2026 |
+
+Each list had a deposit of 4.315 ETH. The submitter of list 16 received 8.415 ETH: both deposits minus the arbitration cost of 0.215 ETH.
+
+15 of the 16 transactions executed. Item 1 set the minimum stake of court 22 to 1,900 PNK while the minimum stake of its parent, the General Court, was still 2,850 PNK. A court cannot have a lower minimum stake than its parent, so the transaction failed and was skipped. Item 3, later in the same list, lowered the General Court's minimum stake to 1,500 PNK. This is the hash order issue described above.
+
+### A dispute won through appeal funding
+
+Three lists (13, 14, and 15) were submitted in session 25 of the Proof of Humanity governor, which created dispute 1685. List 15 was the only one with its appeal fees fully paid. KlerosLiquid's ruling was 0, and the governor approved list 15.
+
+| Step | Transaction | Date |
+|---|---|---|
+| Submit list 15 | [`0xfeb23243…4d3d0`](https://etherscan.io/tx/0xfeb23243e9d2e64508796b0ba6e93f29ca593391860147405f302972c484d3d0) | 19 Oct 2026 |
+| Create dispute 1685 | [`0x00d1ec4c…16ee2`](https://etherscan.io/tx/0x00d1ec4c7ac7299811b04d9424d19aca1725ee06bcc613fc35aaa192e0616ee2) | 26 Oct 2026 |
+| Submit evidence | [`0x2509b0f1…56164`](https://etherscan.io/tx/0x2509b0f1837b7d6e0cc5d89d84773673551ce4c225431d82e1ceab80b8b56164) | 29 Oct 2026 |
+| Fund the appeal of list 15: `fundAppeal(2)` | [`0x6c21f273…94548`](https://etherscan.io/tx/0x6c21f273241be2348bf6170434540f244388e395f7f94164a5a0c9d343294548) | 5 Nov 2026 |
+| Execute the ruling | [`0xac876f42…d56ee`](https://etherscan.io/tx/0xac876f42cdc9fa15346063629613922c6fac08cd9f3e0c2698de44352c9d56ee) | 10 Nov 2026 |
+| Execute list 15 | [`0x16b31535…68c48`](https://etherscan.io/tx/0x16b315357ad5d30b044b03df44f502bbb0ded89e1089fd9957449808e3f68c48) | 16 Nov 2026 |
+
+---
+
+## Governor V2
+
+Governor V2 is deployed on the Arbitrum Sepolia testnet only.
+
+| Contract | Arbitrum Sepolia |
+|---|---|
+| KlerosGovernor | [`0x5a6dAe69c24FFDc67d47C08F7b19b71793779F1a`](https://sepolia.arbiscan.io/address/0x5a6dAe69c24FFDc67d47C08F7b19b71793779F1a) |
+| GovernorFactory | [`0xd02D8cC93F9e7FFf67c4aCB2D3a244265325d885`](https://sepolia.arbiscan.io/address/0xd02D8cC93F9e7FFf67c4aCB2D3a244265325d885) |
+
+The session flow, the withdrawal rules, the executed check, and ruling 0 work the same way as in V1. What changes:
+
+- Appeals and evidence are handled by the court. There is no `fundAppeal`, `submitEvidence`, or `withdrawFeesAndRewards` in the governor
+- Transactions do not have to be sorted by hash
+- `getTotalSubmissionDeposit()` returns the full deposit for a list
+- Disputes use a dispute template and the `DisputeRequest` event instead of MetaEvidence and `Dispute`
+- List IDs start at 1. `submissions[0]` is a placeholder, so that 0 stays reserved for "Refuse to Arbitrate"
+- The web app simulates transactions with Tenderly before submission
 
 ---
 
 ## Links
 
-- Repository: [github.com/kleros/governor-v2](https://github.com/kleros/governor-v2)
+- V1 app: [governor.kleros.io](https://governor.kleros.io)
+- V1 app repository: [github.com/kleros/governor-snapshot](https://github.com/kleros/governor-snapshot)
+- V2 repository: [github.com/kleros/governor-v2](https://github.com/kleros/governor-v2)

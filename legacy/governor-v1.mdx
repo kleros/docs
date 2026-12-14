@@ -6,22 +6,22 @@ description: "Kleros Governor V1 documentation: on-chain execution of Snapshot g
 # Governor V1
 
 <Note>
-Governor V1 is production-proven on Ethereum L1 and remains active for web3 integrations. A V2 version is available: [Governor V2](/products/governor) on Arbitrum.
+Governor V1 is the version in production, on Ethereum Mainnet and Gnosis Chain. [Governor V2](/products/governor#v2-next-gen-upgrade) is deployed on the Arbitrum Sepolia testnet only.
 </Note>
 
 Kleros Governor V1 was deployed on Ethereum Mainnet as part of the transition from Aragon-based governance to fully decentralized governance using Snapshot voting and on-chain execution (see [KIP-30](https://forum.kleros.io/t/kip-30-migrate-governance-to-snapshot/469)).
 
-The Governor contract manages submission periods where community members submit transaction lists corresponding to approved governance votes. If only one list is submitted, it executes automatically. If conflicting lists are submitted, a Kleros Court dispute determines the correct one.
+The Governor contract manages submission periods where community members submit transaction lists corresponding to approved governance votes. If only one list is submitted, it is approved once the period ends. If conflicting lists are submitted, a Kleros Court dispute determines which one is approved. Anyone can then execute the approved list.
 
 ---
 
-## How Governor V1 Worked
+## How Governor V1 Works
 
 1. A governance vote passes on Snapshot
 2. Anyone submits a transaction list to Governor implementing the approved changes
 3. During the submission period, others can submit competing lists
-4. If only one list: automatic execution
-5. If multiple lists: Kleros Court dispute to determine the correct one
-6. After resolution, the winning list's transactions are executed on-chain
+4. When the period ends, anyone calls `executeSubmissions`. If there is only one list, this approves it
+5. If there are multiple lists, the same call creates a Kleros Court dispute to determine the correct one
+6. Anyone calls `executeTransactionList` to run the approved list on-chain within the execution period
 
-See [Governor V2](/products/governor) for the current version on Arbitrum.
+For contract addresses, parameters, and worked examples, see the [Governor developer page](/developers/products/governor/overview).

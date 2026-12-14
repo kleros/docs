@@ -1,52 +1,195 @@
 ---
 title: "Foresight"
-description: "Developer overview of Kleros Foresight V2, a prediction-market decision engine, covering conditional tokens, market resolution, and arbitration hooks."
+description: "Developer guide to Kleros Foresight on Gnosis Chain: contracts, creating a session, trade wallets, resolution, arbitration, and worked examples."
 ---
 
-Kleros Foresight is a V2 product with no V1 equivalent. This page documents technical details only.
+Kleros Foresight is a futarchy platform on Gnosis Chain. It creates [Seer](https://seer.pm) markets in sessions, resolves them through Reality.eth, and uses Kleros Court (the KlerosLiquid contract on Ethereum) when someone requests arbitration. The app and all its markets are on Gnosis Chain.
 
----
-
-## What is Kleros Foresight
-
-- Officially named Kleros Foresight in February 2026 (previously referred to as the Futarchy UI)
-- A prediction market platform for decision-making, where market outcomes are resolved through Kleros arbitration
-- Uses a conditional token framework on Gnosis Chain with Swapr-based AMM pools
-- Supports both DAI and Foresight Credits for participation
+For the product overview, see [Foresight](/products/foresight).
 
 ---
 
-## Architecture
+## How a Session Is Built
 
-- Built on a conditional token framework
-- Trade wallet system for depositing/withdrawing DAI, minting/merging prediction tokens, and redeeming after market resolution
-- Batch predictions via CSV upload, with a trade executor for batch operations
-- Transaction chunking splits large prediction batches into multiple transactions to stay within gas limits
-- On-chain price fetch for markets without subgraph entries
-- Market resolution logic uses Kleros arbitration
+- **One parent market** asks which items will be selected. It is a categorical market (one answer) or a multi-categorical market (several answers)
+- **One child market per item** asks for the item's score if it is selected. It is a scalar market with two outcomes, DOWN (index 0) and UP (index 1), and it is conditional on that item in the parent market
+
+A participant's sDAI is split into one token per item in the parent market. Each item token can then be split into UP and DOWN tokens of that item's child market.
+
+Every Seer market also has an "invalid" outcome, which is the one that pays out if the final answer on Reality.eth is "invalid".
+
+---
+
+## Contracts
+
+All contracts below are on Gnosis Chain unless marked otherwise.
+
+**Foresight**
+
+| Contract | Address |
+|---|---|
+| SessionFactory | [`0xa5CC8a7372a771d24B1Bd55a160E20D94Cba0140`](https://gnosisscan.io/address/0xa5CC8a7372a771d24B1Bd55a160E20D94Cba0140) |
+| TradeExecutorFactory | [`0x28e3afBdF711755c4400e3d7F74Df5d3cc9C369C`](https://gnosisscan.io/address/0x28e3afBdF711755c4400e3d7F74Df5d3cc9C369C) |
+| Foresight Credits | [`0x09E7014D2c15Eb8C5ee25853FE6842FF5E2c94f9`](https://gnosisscan.io/address/0x09E7014D2c15Eb8C5ee25853FE6842FF5E2c94f9) |
+| CreditsManager | [`0x17592eFE59a318A6B0AFE32145ee04eAFeeA8A61`](https://gnosisscan.io/address/0x17592eFE59a318A6B0AFE32145ee04eAFeeA8A61) |
+
+**Markets and trading**
+
+| Contract | Address |
+|---|---|
+| Seer MarketFactory | [`0x83183DA839Ce8228E31Ae41222EaD9EDBb5cDcf1`](https://gnosisscan.io/address/0x83183DA839Ce8228E31Ae41222EaD9EDBb5cDcf1) |
+| Seer GnosisRouter | [`0xeC9048b59b3467415b1a38F63416407eA0c70fB8`](https://gnosisscan.io/address/0xeC9048b59b3467415b1a38F63416407eA0c70fB8) |
+| Seer ConditionalRouter | [`0x774284d5cDFeC3A0a0eBc7283aD4d5b33013c29c`](https://gnosisscan.io/address/0x774284d5cDFeC3A0a0eBc7283aD4d5b33013c29c) |
+| ConditionalTokens | [`0xCeAfDD6bc0bEF976fdCd1112955828E00543c0Ce`](https://gnosisscan.io/address/0xCeAfDD6bc0bEF976fdCd1112955828E00543c0Ce) |
+| sDAI (Savings xDAI) | [`0xaf204776c7245bF4147c2612BF6e5972Ee483701`](https://gnosisscan.io/address/0xaf204776c7245bF4147c2612BF6e5972Ee483701) |
+| sDAI adapter (xDAI to sDAI) | [`0xD499b51fcFc66bd31248ef4b28d656d67E591A94`](https://gnosisscan.io/address/0xD499b51fcFc66bd31248ef4b28d656d67E591A94) |
+| Swapr router | [`0xfFB643E73f280B97809A8b41f7232AB401a04ee1`](https://gnosisscan.io/address/0xfFB643E73f280B97809A8b41f7232AB401a04ee1) |
+
+**Resolution and arbitration**
+
+| Contract | Address |
+|---|---|
+| Reality.eth | [`0xE78996A233895bE74a66F451f1019cA9734205cc`](https://gnosisscan.io/address/0xE78996A233895bE74a66F451f1019cA9734205cc) |
+| Seer Realitio home proxy | [`0x68154EA682f95BF582b80Dd6453FA401737491Dc`](https://gnosisscan.io/address/0x68154EA682f95BF582b80Dd6453FA401737491Dc) |
+| Seer Realitio foreign proxy (Ethereum) | [`0xFe0eb5fC686f929Eb26D541D75Bb59F816c0Aa68`](https://etherscan.io/address/0xFe0eb5fC686f929Eb26D541D75Bb59F816c0Aa68) |
+| KlerosLiquid (Ethereum) | [`0x988b3A538b618C7A603e1c11Ab82Cd16dbE28069`](https://etherscan.io/address/0x988b3A538b618C7A603e1c11Ab82Cd16dbE28069) |
+
+---
+
+## Create a Session
+
+Anyone can create a session, either in the app at [foresight.kleros.io/create](https://foresight.kleros.io/create) or by calling SessionFactory directly. There are two ways:
+
+- `deploySession(params)` creates the parent market and all child markets in one transaction
+- `openPhasedSession(parent, multiCategoricalParent, metadataUri)` creates the parent market first. The same address then adds the child markets with `deploySessionChildBatch(sessionId, childBatch)`, in order, until every item has one. Use this when one transaction would need too much gas
+
+`metadataUri` is the IPFS address of the session's display metadata and cannot be empty. SessionFactory emits `ParentMarketDeployed` and `ChildMarketDeployed`, and `getSession(sessionId)` returns the parent market and the child markets.
+
+---
+
+## Trade Wallet
+
+The app gives each user a trade wallet, a TradeExecutor contract that only its owner can use. It runs many calls in one transaction.
+
+| Function | Contract | Description |
+|---|---|---|
+| `createExecutor()` | TradeExecutorFactory | Creates the caller's trade wallet. Each address can have one |
+| `executorOf(address)` | TradeExecutorFactory | Returns the trade wallet of an address |
+| `batchExecute((address,bytes)[])` | TradeExecutor | Runs a list of calls |
+| `batchValueExecute((address,uint256,bytes)[])` | TradeExecutor | Same, with an xDAI value for each call |
+
+If one call in a batch fails, the whole batch reverts.
+
+---
+
+## Make a Prediction
+
+1. **Fund the wallet.** Send sDAI, or call `depositXDAI(receiver)` on the sDAI adapter with xDAI
+2. **Split sDAI into item tokens.** Approve sDAI to GnosisRouter, then call `splitPosition(sDAI, parentMarket, amount)`
+3. **Split an item token into UP and DOWN.** Approve the **item token** to GnosisRouter, then call `splitPosition(sDAI, childMarket, amount)`. The first argument is still sDAI, but the router takes the item token. Read its address from `parentWrappedOutcome()` on the child market
+4. **Trade on Swapr.** Use `exactInputSingle` on the Swapr router to trade DOWN for UP if your estimate is higher than the market, or UP for DOWN if it is lower
+
+`mergePositions` reverses a split. An equal amount of UP and DOWN merges back into the item token, and a full set of item tokens merges back into sDAI.
+
+Trading does not stop on-chain when a market's question opens on Reality.eth. The tokens can still be traded after that. The Devcon 8 questions opened on 7 November 2026, for example, and one of their markets was [traded on 11 November](https://gnosisscan.io/tx/0x24405922292a5d8206671e1aeb3bc66b4bab9c2d39aa7319fcee01988f65d443).
+
+---
+
+## Resolution
+
+Each market has a question on Reality.eth. After the question opens, anyone can answer it with a bond in xDAI. Anyone can replace that answer by posting at least double the bond. The answer is final when 3.5 days (302,400 seconds) pass without a new one.
+
+Answers are encoded by market type:
+
+| Market | Answer |
+|---|---|
+| Categorical parent | Index of the selected item |
+| Multi-categorical parent | Bitmask of the selected items. Items 0 and 2 are `0b101`, which is 5 |
+| Scalar child | The score with 18 decimals. A score of 66.67 is `66670000000000000000` |
+
+After the answer is final, anyone can call `resolve()` on the market to report the result to ConditionalTokens. Then the tokens can be redeemed:
+
+- **Item tokens:** `GnosisRouter.redeemPositions(sDAI, parentMarket, outcomeIndexes, amounts)`
+- **UP and DOWN tokens, down to sDAI:** `ConditionalRouter.redeemConditionalToCollateral(sDAI, childMarket, outcomeIndexes, parentOutcomeIndexes, amounts)`
+
+Each UP token redeems for `(score - lowerBound) / (upperBound - lowerBound)` of an item token, and each DOWN token for the rest. If `n` items are selected, each selected item token redeems for `1 / n` sDAI. Tokens of items that are not selected redeem for nothing.
+
+---
+
+## Arbitration
+
+A disputed answer does not go to Kleros by itself. Someone has to request arbitration, and pay for it, before the answer is final.
+
+<Steps>
+  <Step title="Request on Ethereum">
+    Anyone calls `requestArbitration(questionID, maxPrevious)` on the Seer Realitio foreign proxy and pays the arbitration fee in ETH. Read the fee from `getDisputeFee(questionID)`. It was 0.1674 ETH on 15 December 2026. The request is rejected if the current bond is higher than `maxPrevious`. A value of 0 turns this check off.
+  </Step>
+  <Step title="Freeze on Gnosis">
+    The request crosses the bridge to the home proxy on Gnosis, and Reality.eth stops accepting answers to that question.
+  </Step>
+  <Step title="Dispute on Ethereum">
+    The confirmation crosses back, and the foreign proxy creates a dispute in KlerosLiquid, in the General Court with 31 jurors. The ruling can be appealed.
+  </Step>
+  <Step title="Ruling back to Gnosis">
+    The final ruling crosses the bridge and becomes the final answer on Reality.eth.
+  </Step>
+</Steps>
+
+As of 15 December 2026, no Foresight market has gone to arbitration. Other Seer markets have used the same proxies. Dispute 1661, for example, was created on 8 July 2025: [answer on Gnosis](https://gnosisscan.io/tx/0xfac349aa3e7a059e9e40ec85e3186e4fcc52bc39566f34fa300672af6878d804), [request on Ethereum](https://etherscan.io/tx/0x421f908b7cf84724b68246001764b61dd43715df084238b10d231f6a122f19df), [request received on Gnosis](https://gnosisscan.io/tx/0x79a0d7b950b1af94ccfc933dcacf4f4d421752a40c98694de510ecf7b93ce71e), [dispute created on Ethereum](https://etherscan.io/tx/0x01c990e9f8129dd051f3073c0de1184ad5e9d6f0079b3a46094f2bfe12fa541a).
+
+---
+
+## Worked Examples
+
+### One participant, start to finish
+
+Devcon 8 session 13 has 27 events. Its [parent market](https://gnosisscan.io/address/0x6d7b44c1904f261538d8bf36e27909c2ab420b2c) was created on 1 November 2026 with [`openPhasedSession`](https://gnosisscan.io/tx/0x119d99b2849b0fa5ab5aef2720133b4af0375de1dfcd1647c28937c58ef15bba).
+
+| Step | Transaction | Date |
+|---|---|---|
+| Create the trade wallet | [`0x0c6df1bb…b442a`](https://gnosisscan.io/tx/0x0c6df1bb0885b9996e4ba672061ba5a8a55c09605b7e3f642dd0c934f81b442a) | 1 Nov 2026 |
+| Deposit xDAI as sDAI | [`0x35ef25c4…b181f`](https://gnosisscan.io/tx/0x35ef25c473025196d71914f8074426302bfda373c5bf971df27acee3a41b181f) | 1 Nov 2026 |
+| Predict on 5 events in one batch | [`0xbf3078c3…c268c`](https://gnosisscan.io/tx/0xbf3078c3ccf878ec2f5a61eef85916a3bf33f355b709aab722d33f9b675c268c) | 1 Nov 2026 |
+| Redeem | [`0xb18dac1a…ada99`](https://gnosisscan.io/tx/0xb18dac1a443869b2c1ecc73d7ea2915239ca6ff3d89dd79b7cba5545831ada99) | 4 Dec 2026 |
+| Withdraw sDAI from the wallet | [`0x4b220ab3…4bffe`](https://gnosisscan.io/tx/0x4b220ab39e04062666289bffbefb559cce0850fed0e38aaa13be58aab3b4bffe) | 4 Dec 2026 |
+
+The [answer for the parent market](https://gnosisscan.io/tx/0xba553de4867e26c07c9d5fc6a994a87b0621b04d60785e89a2ef7fa005908e56) was posted on 24 November 2026 with a bond of 1 xDAI. The [answer for one child market](https://gnosisscan.io/tx/0x2de24db920f03624eba2d15728d3c8518f66afb59ff16cba38bc8000ad57f082), DeFi Security Summit, was 66.67.
+
+### An answer replaced with a higher bond
+
+In the Devcon side event session, the satisfaction score for the Tuk-Tuk option was first [answered as 9.71](https://gnosisscan.io/tx/0x6d91974df5b91967d647cee02cc365f58f78dce31c7b59294d9d7fbc9ce0d249) with a bond of 10 xDAI. It was then [replaced with 9.52](https://gnosisscan.io/tx/0x992871dccea3f58f3d1ade91b885c6addefdb0d2f648a925a6e0f5fd08b80bc4) with a bond of 20 xDAI. The second answer became final.
 
 ---
 
 ## Experiments
 
-- Movie Experiment round 1 launched March 2026 - participants predict the CTO's percentile scores for 16 movies
-- Movie Experiment round 2 launched June 2026
+| Experiment | Items | Parent market |
+|---|---|---|
+| Movie scores, round 1 | 16 movies | [`0x6f7ae281…1493e`](https://gnosisscan.io/address/0x6f7ae2815e7e13c14a6560f4b382ae78e7b1493e) |
+| Movie scores, round 2 | 20 movies | [`0x6b182ffe…4ab1f`](https://gnosisscan.io/address/0x6b182ffe23a9df5f5bfb2e9b6b4ce5716e84ab1f) |
+| Movie scores, round 3 | 20 movies | [`0xacc15cfa…8436a`](https://gnosisscan.io/address/0xacc15cfa0f4ae4932b12ab14595941285098436a) |
+| Devcon side event, attendance | 7 options | [`0xd1d81ec6…aefc4`](https://gnosisscan.io/address/0xd1d81ec6c50cac45c9930f31f837b62eedfaefc4) |
+| Devcon side event, satisfaction | 7 options | [`0xf094a219…b5359`](https://gnosisscan.io/address/0xf094a219f85fc9880362fe096bd489bccb9b5359) |
+| Devcon 8 events | 75 events in 3 sessions | [`0x6d7b44c1…20b2c`](https://gnosisscan.io/address/0x6d7b44c1904f261538d8bf36e27909c2ab420b2c), [`0xad66d2f7…87a44`](https://gnosisscan.io/address/0xad66d2f7df4a6c6f2057c8eee61d620ec4387a44), [`0x2156d7c5…4a9e9`](https://gnosisscan.io/address/0x2156d7c5ff280c87f0c9690c0f20a9a8f984a9e9) |
+
+Anyone can create a session, so see [foresight.kleros.io](https://foresight.kleros.io/) for the current list.
 
 ---
 
-## Technical capabilities
+## App Features
 
+- Session creation in the browser
+- Batch predictions, with CSV upload and download of estimates
+- Large batches split into several transactions to stay within gas limits
+- Foresight Credits as a way to pay for predictions
 - Batch redeem
-- P&L display wired through the API
-- CSV export for predictions with UTC timestamps
-- Foresight Credits system
-- Resolved answers shown on the slider and market cards
-- Redemption value calculation with a pre-check
-- Email notifications triggered when a market resolves, processed through the per-product Atlas pipeline with a Foresight-specific unsubscribe
+- Email notifications, with an unsubscribe page
 
 ---
 
 ## Links
 
 - App: [foresight.kleros.io](https://foresight.kleros.io/)
-- Repository: [github.com/kleros/futarchy-ui](https://github.com/kleros/futarchy-ui)
+- Repository: [github.com/kleros/foresight](https://github.com/kleros/foresight)
+- Repository of the earlier movie and Devcon apps: [github.com/kleros/futarchy-ui](https://github.com/kleros/futarchy-ui)
+- Seer documentation: [seer-3.gitbook.io](https://seer-3.gitbook.io/seer-documentation)

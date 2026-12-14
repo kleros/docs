@@ -24,7 +24,7 @@ The governance lifecycle follows four steps:
     Publish a proposal on the [Kleros Snapshot space](https://snapshot.box/#/s:kleros.eth) for PNK token holders to vote on. Snapshot uses off-chain voting secured by signatures no gas fees for voters.
   </Step>
   <Step title="Governor Execution">
-    If the proposal passes, submit a list of transactions implementing the approved changes to Kleros Governor. If no one successfully challenges this list, Governor enacts the changes by sending the transactions on-chain.
+    If the proposal passes, submit a list of transactions implementing the approved changes to Kleros Governor. If no one submits a competing list, the list is approved at the end of the submission period. Anyone can then execute it on-chain.
   </Step>
 </Steps>
 
@@ -38,7 +38,7 @@ The governance lifecycle follows four steps:
 
 **Snapshot**: The off-chain voting platform. Voting is gasless (signature-based), making it accessible to all PNK holders regardless of holdings size.
 
-**Kleros Governor**: The on-chain enforcement contract. Accepted proposals are submitted as transaction lists. If only one valid list is submitted during the submission period, it executes automatically. If multiple conflicting lists are submitted, a Kleros Court dispute determines which list correctly implements what was voted.
+**Kleros Governor**: The on-chain enforcement contract. Accepted proposals are submitted as transaction lists. If only one list is submitted during the submission period, it is approved and anyone can execute it within 7 days. If multiple conflicting lists are submitted, a Kleros Court dispute determines which list correctly implements what was voted.
 
 ---
 
