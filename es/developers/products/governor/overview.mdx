@@ -20,7 +20,7 @@ Para una descripción general del producto, consulta [Governor](/es/products/gov
 
 KlerosLiquid es el contrato del tribunal V1, en `0x988b3A538b618C7A603e1c11Ab82Cd16dbE28069` en Ethereum. xKlerosLiquid está en `0x9C1dA9A04925bDfDedf0f6421bC7EEa8305F9002` en Gnosis. Los cuatro gobernadores están verificados con Solidity 0.4.26.
 
-El gobernador de Kleros DAO controla KlerosLiquid y el PolicyRegistry (`0xCf1f07713d5193FaE5c1653C9f61953D048BECe4`). KlerosLiquid controla el token PNK, así que una transacción que emite PNK debe llamar a `KlerosLiquid.executeGovernorProposal` y no al propio token.
+El gobernador de Kleros DAO controla KlerosLiquid y el PolicyRegistry (`0xCf1f07713d5193FaE5c1653C9f61953D048BECe4`). KlerosLiquid controla el token PNK, así que una transacción que emite PNK debe llamar a `KlerosLiquid.executeGovernorProposal(address _destination, uint256 _amount, bytes _data)` y no al propio token.
 
 ---
 
@@ -55,6 +55,8 @@ En los gobernadores de Ethereum el coste de arbitraje es de 0,13 ETH, así que u
   </Step>
   <Step title="Se envían las listas">
     Una vez enviada la primera lista, la sesión acepta listas durante `submissionTimeout`, contado desde esa primera lista. La misma lista no puede enviarse dos veces en una sesión.
+
+    En marcas de tiempo, `submitList` funciona hasta `lastApprovalTime + submissionTimeout + durationOffset`, y `executeSubmissions()` solo funciona después. `durationOffset` es el tiempo entre el inicio de la sesión y su primera lista. Léelo en `sessions(session)`. Es 0 hasta que se envía la primera lista.
 
     Si no llega ninguna lista dentro del `submissionTimeout` desde el inicio de la sesión, `submitList` se revierte hasta que alguien llame a `executeSubmissions()`, que abre una nueva sesión.
   </Step>
@@ -112,7 +114,7 @@ export function encodeList(items: Item[]) {
 }
 ```
 
-La aplicación Governor escribe en `_description` los títulos de las transacciones separados por comas, en el mismo orden. Su propio codificador está en [`tx-hash.ts`](https://github.com/kleros/governor-snapshot/blob/master/src/util/tx-hash.ts).
+La aplicación Governor escribe en `_description` los títulos de las transacciones separados por comas, en el mismo orden, y los separa por las comas para mostrarlos. No uses comas en tus títulos. Su propio codificador está en [`tx-hash.ts`](https://github.com/kleros/governor-snapshot/blob/master/src/util/tx-hash.ts).
 
 <Warning>
 Las transacciones se ejecutan en el orden de sus hashes, no en el orden en que las escribiste. Si una transacción depende de otra, comprueba el orden resultante antes de enviar la lista. Puedes ejecutar por separado una transacción dependiente con `_cursor` y `_count`, o en una segunda llamada a `executeTransactionList`.
@@ -140,9 +142,16 @@ Cuando una sesión tiene dos o más listas, `executeSubmissions()` crea una disp
 
 Cuando el tribunal llega a su periodo de ejecución, cualquiera puede llamar a `executeRuling(disputeID)` en KlerosLiquid. Esto llama a `rule` en el gobernador, que aprueba la lista ganadora y abre una nueva sesión. Los 7 días para ejecutar la lista empiezan en ese momento.
 
-**Qué comprueban los jurados.** La [MetaEvidence](https://cdn.kleros.link/ipfs/Qmcdn1A2ud9RJNjB7DRdXiWKNYbryPXYNzWeficheamobW/metaEvidence.json) de la disputa enlaza con las [Governor Dispute Guidelines](https://cdn.kleros.link/ipfs/QmPt2oTHCYZYUShuLxiK4QWH6sXPHjvgXTqMDpCShKogQY/KlerosGovernorPrimaryDocument.pdf) (son los archivos del gobernador de Kleros DAO). Se pide a los jurados que elijan la lista que aplique con más exactitud y de forma más completa las votaciones de Snapshot aprobadas antes del inicio de la sesión.
+**Qué comprueban los jurados.** La MetaEvidence de la disputa enlaza con las [Governor Dispute Guidelines](https://cdn.kleros.link/ipfs/QmPt2oTHCYZYUShuLxiK4QWH6sXPHjvgXTqMDpCShKogQY/KlerosGovernorPrimaryDocument.pdf), que son las mismas para los cuatro gobernadores. Se pide a los jurados que elijan la lista que aplique con más exactitud y de forma más completa las votaciones de Snapshot aprobadas antes del inicio de la sesión.
 
-**Evidencias.** Los gobernadores de Proof of Humanity, UBI y Fork DAO tienen `submitEvidence(string)`. El de Kleros DAO no: una llamada a esa función tiene éxito, pero no registra nada.
+| DAO | Espacio de Snapshot | MetaEvidence |
+|---|---|---|
+| Kleros DAO | [`kleros.eth`](https://snapshot.box/#/s:kleros.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/Qmcdn1A2ud9RJNjB7DRdXiWKNYbryPXYNzWeficheamobW/metaEvidence.json) |
+| Proof of Humanity | [`poh.eth`](https://snapshot.box/#/s:poh.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmZ3Cmnip8bmFNruuTuCdxPymEjyK9VcQEyf2beDYcaHaK/metaEvidence.json) |
+| UBI | [`ubi-voting.eth`](https://snapshot.box/#/s:ubi-voting.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmRqtJt2Low4DJGta4qmzVt3sWdYzZbrjLcw1AFZg8uPso/metaEvidence.json) |
+| Fork DAO | [`fork-dao.eth`](https://snapshot.box/#/s:fork-dao.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmbutStFtqUrixJLSUxSkknvBWZw4F6Wke4h6H1gLMPYVH/metaEvidence.json) |
+
+**Evidencias.** Los gobernadores de Proof of Humanity, UBI y Fork DAO tienen `submitEvidence(string)`. El argumento es la ruta de IPFS de un archivo JSON con `name`, `description` y, opcionalmente, `fileURI`. El gobernador de Kleros DAO no tiene esta función: una llamada a ella tiene éxito, pero no registra nada.
 
 **Apelaciones.** Cualquiera puede financiar la apelación de una lista con `fundAppeal(submissionID)`, donde `submissionID` es la posición de la lista en la sesión, empezando por 0. El importe total para una lista es:
 
@@ -154,7 +163,7 @@ total = appealCost + appealCost * multiplier / 10000
 - Una lista perdedora debe financiarse en la primera mitad del periodo de apelación
 - Cuando dos listas están totalmente financiadas, se crea la apelación
 - Si solo una lista está totalmente financiada cuando termina el periodo de apelación, esa lista gana, sea cual sea el fallo de los jurados
-- Una vez resuelta la sesión, quienes contribuyeron recuperan su parte con `withdrawFeesAndRewards`
+- Una vez resuelta la sesión, quienes contribuyeron recuperan su parte con `withdrawFeesAndRewards(beneficiary, session, round, submissionID)`
 
 ---
 
@@ -183,12 +192,12 @@ Las listas 15 y 16 se enviaron en la misma sesión del gobernador de Kleros DAO,
 | Enviar la lista 16 (16 transacciones) | [`0xff42366e…a8dbd`](https://etherscan.io/tx/0xff42366eefc19d2df58ab5c9eaa9bddd3816a2bcaa4938ceba004517d0aa8dbd) | 8 ene 2026 |
 | Crear la disputa 1672 | [`0x6a70ce49…fd32a`](https://etherscan.io/tx/0x6a70ce49087d010d9e2932cf4d66b2cdf4e279cf7acc3a94418d3b5deb4fd32a) | 15 ene 2026 |
 | Ejecutar el fallo 2 | [`0x19830fee…2ebef`](https://etherscan.io/tx/0x19830fee89c6c3bf42cf2f1749cbbce2a2d10e56225a8889cc222818c332ebef) | 25 ene 2026 |
-| Ejecutar el elemento 12 | [`0xaba52427…68f5c`](https://etherscan.io/tx/0xaba524273322550c54b1f78ff2ca97ef47684e307e09d5000ec2ec4a6b168f5c) | 28 ene 2026 |
-| Ejecutar el resto | [`0x74186f05…06204`](https://etherscan.io/tx/0x74186f059710c8c219bfad52522ac76904c6cc0e8c4f0088a3265eb451b06204) | 28 ene 2026 |
+| Ejecutar el elemento 12: `executeTransactionList(16, 12, 1)` | [`0xaba52427…68f5c`](https://etherscan.io/tx/0xaba524273322550c54b1f78ff2ca97ef47684e307e09d5000ec2ec4a6b168f5c) | 28 ene 2026 |
+| Ejecutar el resto: `executeTransactionList(16, 0, 20)` | [`0x74186f05…06204`](https://etherscan.io/tx/0x74186f059710c8c219bfad52522ac76904c6cc0e8c4f0088a3265eb451b06204) | 28 ene 2026 |
 
 Cada lista tenía un depósito de 4,315 ETH. Quien envió la lista 16 recibió 8,415 ETH: los dos depósitos menos el coste de arbitraje de 0,215 ETH.
 
-Se ejecutaron 15 de las 16 transacciones. El elemento 1 fijaba el stake mínimo del tribunal 22 en 1.900 PNK cuando el stake mínimo de su tribunal padre, General Court, todavía era de 2.850 PNK. Un tribunal no puede tener un stake mínimo menor que el de su padre, así que la transacción falló y se omitió. El elemento 3, más adelante en la misma lista, bajó el stake mínimo de General Court a 1.500 PNK. Es el problema del orden por hash descrito arriba.
+Se ejecutaron 15 de las 16 transacciones. El elemento 1 fijaba el stake mínimo del tribunal 22 en 1.900 PNK cuando el stake mínimo de su tribunal padre, General Court, todavía era de 2.850 PNK. Un tribunal no puede tener un stake mínimo menor que el de su padre, así que la transacción falló y se omitió. El elemento 3, más adelante en la misma lista, bajó el stake mínimo de General Court a 1.500 PNK. Es el problema del orden por hash descrito arriba. El elemento 1 nunca se ejecutó desde esta lista.
 
 ### Una disputa ganada con la financiación de la apelación {#a-dispute-won-through-appeal-funding}
 

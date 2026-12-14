@@ -20,7 +20,7 @@ For the product overview, see [Governor](/products/governor). For every method, 
 
 KlerosLiquid is the V1 court contract, at `0x988b3A538b618C7A603e1c11Ab82Cd16dbE28069` on Ethereum. xKlerosLiquid is at `0x9C1dA9A04925bDfDedf0f6421bC7EEa8305F9002` on Gnosis. All four governors are verified with Solidity 0.4.26.
 
-The Kleros DAO governor controls KlerosLiquid and the PolicyRegistry (`0xCf1f07713d5193FaE5c1653C9f61953D048BECe4`). KlerosLiquid controls the PNK token, so a transaction that mints PNK targets `KlerosLiquid.executeGovernorProposal` and not the token itself.
+The Kleros DAO governor controls KlerosLiquid and the PolicyRegistry (`0xCf1f07713d5193FaE5c1653C9f61953D048BECe4`). KlerosLiquid controls the PNK token, so a transaction that mints PNK targets `KlerosLiquid.executeGovernorProposal(address _destination, uint256 _amount, bytes _data)` and not the token itself.
 
 ---
 
@@ -55,6 +55,8 @@ On the Ethereum governors the arbitration cost is 0.13 ETH, so a list needs 4.23
   </Step>
   <Step title="Lists are submitted">
     Once the first list is in, the session accepts lists for `submissionTimeout` counted from that first list. The same list cannot be submitted twice in one session.
+
+    In timestamps, `submitList` works until `lastApprovalTime + submissionTimeout + durationOffset`, and `executeSubmissions()` works only after it. `durationOffset` is the time between the start of the session and its first list. Read it from `sessions(session)`. It is 0 until the first list is submitted.
 
     If no list arrives within `submissionTimeout` of the session start, `submitList` reverts until someone calls `executeSubmissions()`, which opens a new session.
   </Step>
@@ -112,7 +114,7 @@ export function encodeList(items: Item[]) {
 }
 ```
 
-The Governor app writes `_description` as the transaction titles joined with commas, in the sorted order. Its own encoder is in [`tx-hash.ts`](https://github.com/kleros/governor-snapshot/blob/master/src/util/tx-hash.ts).
+The Governor app writes `_description` as the transaction titles joined with commas, in the sorted order, and splits them on commas to show them. Leave commas out of your titles. Its own encoder is in [`tx-hash.ts`](https://github.com/kleros/governor-snapshot/blob/master/src/util/tx-hash.ts).
 
 <Warning>
 Transactions run in hash order, not in the order you wrote them. If one transaction depends on another, check the sorted order before you submit. You can execute a dependent transaction separately with `_cursor` and `_count`, or in a second `executeTransactionList` call.
@@ -140,9 +142,16 @@ When a session has two or more lists, `executeSubmissions()` creates a dispute i
 
 Once the court reaches its execution period, anyone can call `executeRuling(disputeID)` on KlerosLiquid. It calls `rule` on the governor, which approves the winning list and opens a new session. The 7 days to execute the list start at that moment.
 
-**What jurors check.** The dispute's [MetaEvidence](https://cdn.kleros.link/ipfs/Qmcdn1A2ud9RJNjB7DRdXiWKNYbryPXYNzWeficheamobW/metaEvidence.json) links to the [Governor Dispute Guidelines](https://cdn.kleros.link/ipfs/QmPt2oTHCYZYUShuLxiK4QWH6sXPHjvgXTqMDpCShKogQY/KlerosGovernorPrimaryDocument.pdf) (these are the Kleros DAO governor's files). Jurors are asked to pick the list that most accurately and completely enforces the Snapshot votes that passed before the session started.
+**What jurors check.** The dispute's MetaEvidence links to the [Governor Dispute Guidelines](https://cdn.kleros.link/ipfs/QmPt2oTHCYZYUShuLxiK4QWH6sXPHjvgXTqMDpCShKogQY/KlerosGovernorPrimaryDocument.pdf), which are the same for all four governors. Jurors are asked to pick the list that most accurately and completely enforces the Snapshot votes that passed before the session started.
 
-**Evidence.** The Proof of Humanity, UBI, and Fork DAO governors have `submitEvidence(string)`. The Kleros DAO governor does not: a call to it succeeds without recording anything.
+| DAO | Snapshot space | MetaEvidence |
+|---|---|---|
+| Kleros DAO | [`kleros.eth`](https://snapshot.box/#/s:kleros.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/Qmcdn1A2ud9RJNjB7DRdXiWKNYbryPXYNzWeficheamobW/metaEvidence.json) |
+| Proof of Humanity | [`poh.eth`](https://snapshot.box/#/s:poh.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmZ3Cmnip8bmFNruuTuCdxPymEjyK9VcQEyf2beDYcaHaK/metaEvidence.json) |
+| UBI | [`ubi-voting.eth`](https://snapshot.box/#/s:ubi-voting.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmRqtJt2Low4DJGta4qmzVt3sWdYzZbrjLcw1AFZg8uPso/metaEvidence.json) |
+| Fork DAO | [`fork-dao.eth`](https://snapshot.box/#/s:fork-dao.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmbutStFtqUrixJLSUxSkknvBWZw4F6Wke4h6H1gLMPYVH/metaEvidence.json) |
+
+**Evidence.** The Proof of Humanity, UBI, and Fork DAO governors have `submitEvidence(string)`. The argument is the IPFS path of a JSON file with `name`, `description`, and optionally `fileURI`. The Kleros DAO governor does not have this function: a call to it succeeds without recording anything.
 
 **Appeals.** Anyone can fund the appeal of a list with `fundAppeal(submissionID)`, where `submissionID` is the position of the list in the session, starting at 0. The full amount for one list is:
 
@@ -154,7 +163,7 @@ total = appealCost + appealCost * multiplier / 10000
 - A losing list must be funded in the first half of the appeal period
 - When two lists are fully funded, the appeal is created
 - If only one list is fully funded when the appeal period ends, that list wins, whatever the jurors ruled
-- After the session is resolved, contributors get their share back with `withdrawFeesAndRewards`
+- After the session is resolved, contributors get their share back with `withdrawFeesAndRewards(beneficiary, session, round, submissionID)`
 
 ---
 
@@ -183,12 +192,12 @@ Lists 15 and 16 were submitted in the same session of the Kleros DAO governor, w
 | Submit list 16 (16 transactions) | [`0xff42366e…a8dbd`](https://etherscan.io/tx/0xff42366eefc19d2df58ab5c9eaa9bddd3816a2bcaa4938ceba004517d0aa8dbd) | 8 Jan 2026 |
 | Create dispute 1672 | [`0x6a70ce49…fd32a`](https://etherscan.io/tx/0x6a70ce49087d010d9e2932cf4d66b2cdf4e279cf7acc3a94418d3b5deb4fd32a) | 15 Jan 2026 |
 | Execute ruling 2 | [`0x19830fee…2ebef`](https://etherscan.io/tx/0x19830fee89c6c3bf42cf2f1749cbbce2a2d10e56225a8889cc222818c332ebef) | 25 Jan 2026 |
-| Execute item 12 | [`0xaba52427…68f5c`](https://etherscan.io/tx/0xaba524273322550c54b1f78ff2ca97ef47684e307e09d5000ec2ec4a6b168f5c) | 28 Jan 2026 |
-| Execute the rest | [`0x74186f05…06204`](https://etherscan.io/tx/0x74186f059710c8c219bfad52522ac76904c6cc0e8c4f0088a3265eb451b06204) | 28 Jan 2026 |
+| Execute item 12: `executeTransactionList(16, 12, 1)` | [`0xaba52427…68f5c`](https://etherscan.io/tx/0xaba524273322550c54b1f78ff2ca97ef47684e307e09d5000ec2ec4a6b168f5c) | 28 Jan 2026 |
+| Execute the rest: `executeTransactionList(16, 0, 20)` | [`0x74186f05…06204`](https://etherscan.io/tx/0x74186f059710c8c219bfad52522ac76904c6cc0e8c4f0088a3265eb451b06204) | 28 Jan 2026 |
 
 Each list had a deposit of 4.315 ETH. The submitter of list 16 received 8.415 ETH: both deposits minus the arbitration cost of 0.215 ETH.
 
-15 of the 16 transactions executed. Item 1 set the minimum stake of court 22 to 1,900 PNK while the minimum stake of its parent, the General Court, was still 2,850 PNK. A court cannot have a lower minimum stake than its parent, so the transaction failed and was skipped. Item 3, later in the same list, lowered the General Court's minimum stake to 1,500 PNK. This is the hash order issue described above.
+15 of the 16 transactions executed. Item 1 set the minimum stake of court 22 to 1,900 PNK while the minimum stake of its parent, the General Court, was still 2,850 PNK. A court cannot have a lower minimum stake than its parent, so the transaction failed and was skipped. Item 3, later in the same list, lowered the General Court's minimum stake to 1,500 PNK. This is the hash order issue described above. Item 1 was never executed from this list.
 
 ### A dispute won through appeal funding
 

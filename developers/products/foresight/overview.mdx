@@ -63,7 +63,12 @@ Anyone can create a session, either in the app at [foresight.kleros.io/create](h
 - `deploySession(params)` creates the parent market and all child markets in one transaction
 - `openPhasedSession(parent, multiCategoricalParent, metadataUri)` creates the parent market first. The same address then adds the child markets with `deploySessionChildBatch(sessionId, childBatch)`, in order, until every item has one. Use this when one transaction would need too much gas
 
-`metadataUri` is the IPFS address of the session's display metadata and cannot be empty. SessionFactory emits `ParentMarketDeployed` and `ChildMarketDeployed`, and `getSession(sessionId)` returns the parent market and the child markets.
+`metadataUri` is the IPFS address of the session's display metadata and cannot be empty. SessionFactory emits `ParentMarketDeployed` and `ChildMarketDeployed`, and `getSession(sessionId)` returns the parent market and the child markets. The parameter structs are in [`SessionFactory.sol`](https://github.com/kleros/foresight/blob/master/packages/contracts/contracts/SessionFactory.sol).
+
+For example, Devcon 8 session 13 uses this [metadata file](https://cdn.kleros.link/ipfs/QmSHHi9crsPASKMCZfxRBJ5T2DXa3nsdy8UEfhoitqNk4p) and these questions:
+
+- **Parent:** "Which Devcon 8 events in Mumbai on Sun 1 – Tue 3 Nov will be rated by Kleros Coop members?"
+- **Child:** "What average percentile rating will Kleros Coop members give to DeFi Security Summit 2026? [%]", with bounds 0 and 100
 
 ---
 
@@ -86,10 +91,24 @@ If one call in a batch fails, the whole batch reverts.
 
 1. **Fund the wallet.** Send sDAI, or call `depositXDAI(receiver)` on the sDAI adapter with xDAI
 2. **Split sDAI into item tokens.** Approve sDAI to GnosisRouter, then call `splitPosition(sDAI, parentMarket, amount)`
-3. **Split an item token into UP and DOWN.** Approve the **item token** to GnosisRouter, then call `splitPosition(sDAI, childMarket, amount)`. The first argument is still sDAI, but the router takes the item token. Read its address from `parentWrappedOutcome()` on the child market
-4. **Trade on Swapr.** Use `exactInputSingle` on the Swapr router to trade DOWN for UP if your estimate is higher than the market, or UP for DOWN if it is lower
+3. **Split an item token into UP and DOWN.** Approve the **item token** to GnosisRouter, then call `splitPosition(sDAI, childMarket, amount)`. The first argument is still sDAI, but the router takes the item token. Passing the item token as the first argument reverts. Read its address from `parentWrappedOutcome()` on the child market
+4. **Trade on Swapr.** Use `exactInputSingle` on the Swapr router to trade DOWN for UP if your estimate is higher than the market, or UP for DOWN if it is lower. Set `amountOutMinimum` to protect against slippage
 
-`mergePositions` reverses a split. An equal amount of UP and DOWN merges back into the item token, and a full set of item tokens merges back into sDAI.
+The Swapr router runs Algebra, so `exactInputSingle` has no `fee` field, unlike Uniswap V3:
+
+```solidity
+struct ExactInputSingleParams {
+    address tokenIn;
+    address tokenOut;
+    address recipient;
+    uint256 deadline;
+    uint256 amountIn;
+    uint256 amountOutMinimum;
+    uint160 limitSqrtPrice;
+}
+```
+
+`mergePositions(sDAI, market, amount)` reverses a split. It takes the same amount of **every** outcome token of the market, including the "invalid" token you received in the split, and each one needs an approval to GnosisRouter. UP, DOWN, and invalid merge back into the item token. All item tokens plus the parent's invalid token merge back into sDAI. Without the invalid token, the call reverts.
 
 Trading does not stop on-chain when a market's question opens on Reality.eth. The tokens can still be traded after that. The Devcon 8 questions opened on 7 November 2026, for example, and one of their markets was [traded on 11 November](https://gnosisscan.io/tx/0x24405922292a5d8206671e1aeb3bc66b4bab9c2d39aa7319fcee01988f65d443).
 
@@ -99,7 +118,7 @@ Trading does not stop on-chain when a market's question opens on Reality.eth. Th
 
 Each market has a question on Reality.eth. After the question opens, anyone can answer it with a bond in xDAI. Anyone can replace that answer by posting at least double the bond. The answer is final when 3.5 days (302,400 seconds) pass without a new one.
 
-Answers are encoded by market type:
+Answers are posted with `submitAnswer(bytes32 question_id, bytes32 answer, uint256 max_previous)`, with the bond as the value. Read the question ID from `questionsIds()` on the market. The answer is encoded by market type:
 
 | Market | Answer |
 |---|---|
@@ -112,7 +131,7 @@ After the answer is final, anyone can call `resolve()` on the market to report t
 - **Item tokens:** `GnosisRouter.redeemPositions(sDAI, parentMarket, outcomeIndexes, amounts)`
 - **UP and DOWN tokens, down to sDAI:** `ConditionalRouter.redeemConditionalToCollateral(sDAI, childMarket, outcomeIndexes, parentOutcomeIndexes, amounts)`
 
-Each UP token redeems for `(score - lowerBound) / (upperBound - lowerBound)` of an item token, and each DOWN token for the rest. If `n` items are selected, each selected item token redeems for `1 / n` sDAI. Tokens of items that are not selected redeem for nothing.
+Each UP token redeems for `(score - lowerBound) / (upperBound - lowerBound)` of an item token, and each DOWN token for the rest. A score at or below `lowerBound` pays only DOWN, and a score at or above `upperBound` pays only UP. If `n` items are selected, each selected item token redeems for `1 / n` sDAI. Tokens of items that are not selected redeem for nothing. If the final answer is "invalid", or a parent market ends with no item selected, only the invalid token pays out.
 
 ---
 
@@ -135,7 +154,9 @@ A disputed answer does not go to Kleros by itself. Someone has to request arbitr
   </Step>
 </Steps>
 
-As of 15 December 2026, no Foresight market has gone to arbitration. Other Seer markets have used the same proxies. Dispute 1661, for example, was created on 8 July 2025: [answer on Gnosis](https://gnosisscan.io/tx/0xfac349aa3e7a059e9e40ec85e3186e4fcc52bc39566f34fa300672af6878d804), [request on Ethereum](https://etherscan.io/tx/0x421f908b7cf84724b68246001764b61dd43715df084238b10d231f6a122f19df), [request received on Gnosis](https://gnosisscan.io/tx/0x79a0d7b950b1af94ccfc933dcacf4f4d421752a40c98694de510ecf7b93ce71e), [dispute created on Ethereum](https://etherscan.io/tx/0x01c990e9f8129dd051f3073c0de1184ad5e9d6f0079b3a46094f2bfe12fa541a).
+As of 15 December 2026, no Foresight market has gone to arbitration. Other Seer markets have used the same proxies. Dispute 1661, for example, was created on 8 July 2025: [answer on Gnosis](https://gnosisscan.io/tx/0xfac349aa3e7a059e9e40ec85e3186e4fcc52bc39566f34fa300672af6878d804), [request on Ethereum](https://etherscan.io/tx/0x421f908b7cf84724b68246001764b61dd43715df084238b10d231f6a122f19df), [request received on Gnosis](https://gnosisscan.io/tx/0x79a0d7b950b1af94ccfc933dcacf4f4d421752a40c98694de510ecf7b93ce71e), [dispute created on Ethereum](https://etherscan.io/tx/0x01c990e9f8129dd051f3073c0de1184ad5e9d6f0079b3a46094f2bfe12fa541a), and the [ruling received on Gnosis](https://gnosisscan.io/tx/0xbc7b8d511668b52bd05cc7b1ffa8e5b64c9e0224e6d5f795358fae6378c441fa) on 25 July 2025. Ruling 1 became answer 0 on Reality.eth and replaced the first answer, which was 1.
+
+Jurors see the proxy's [MetaEvidence](https://cdn.kleros.link/ipfs/QmVkcsYWd22JkG2rq29wQzNeXP5WEZ9vyVrrnhzry5vdHa) and the [Seer resolution policy](https://cdn.kleros.link/ipfs/QmPmRkXFUmzP4rq2YfD3wNwL8bg3WDxkYuvTP9A9UZm9gJ/seer-markets-resolution-policy.pdf).
 
 ---
 

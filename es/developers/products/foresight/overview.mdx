@@ -63,7 +63,12 @@ Cualquiera puede crear una sesión, en la aplicación en [foresight.kleros.io/cr
 - `deploySession(params)` crea el mercado principal y todos los mercados hijos en una transacción
 - `openPhasedSession(parent, multiCategoricalParent, metadataUri)` crea primero el mercado principal. Después, la misma dirección añade los mercados hijos con `deploySessionChildBatch(sessionId, childBatch)`, en orden, hasta que cada elemento tenga el suyo. Úsala cuando una sola transacción necesitaría demasiado gas
 
-`metadataUri` es la dirección de IPFS de los metadatos de presentación de la sesión y no puede estar vacía. SessionFactory emite `ParentMarketDeployed` y `ChildMarketDeployed`, y `getSession(sessionId)` devuelve el mercado principal y los mercados hijos.
+`metadataUri` es la dirección de IPFS de los metadatos de presentación de la sesión y no puede estar vacía. SessionFactory emite `ParentMarketDeployed` y `ChildMarketDeployed`, y `getSession(sessionId)` devuelve el mercado principal y los mercados hijos. Las estructuras de los parámetros están en [`SessionFactory.sol`](https://github.com/kleros/foresight/blob/master/packages/contracts/contracts/SessionFactory.sol).
+
+Por ejemplo, la sesión 13 de Devcon 8 usa este [archivo de metadatos](https://cdn.kleros.link/ipfs/QmSHHi9crsPASKMCZfxRBJ5T2DXa3nsdy8UEfhoitqNk4p) y estas preguntas (en inglés):
+
+- **Principal:** "Which Devcon 8 events in Mumbai on Sun 1 – Tue 3 Nov will be rated by Kleros Coop members?"
+- **Hijo:** "What average percentile rating will Kleros Coop members give to DeFi Security Summit 2026? [%]", con límites 0 y 100
 
 ---
 
@@ -86,10 +91,24 @@ Si falla una llamada de un lote, se revierte el lote completo.
 
 1. **Añade fondos a la billetera.** Envía sDAI, o llama a `depositXDAI(receiver)` en el adaptador de sDAI con xDAI
 2. **Divide el sDAI en tokens de elementos.** Aprueba sDAI para GnosisRouter y llama a `splitPosition(sDAI, parentMarket, amount)`
-3. **Divide un token de elemento en UP y DOWN.** Aprueba el **token del elemento** para GnosisRouter y llama a `splitPosition(sDAI, childMarket, amount)`. El primer argumento sigue siendo sDAI, pero el router toma el token del elemento. Lee su dirección en `parentWrappedOutcome()` del mercado hijo
-4. **Negocia en Swapr.** Usa `exactInputSingle` en el router de Swapr para cambiar DOWN por UP si tu estimación es mayor que la del mercado, o UP por DOWN si es menor
+3. **Divide un token de elemento en UP y DOWN.** Aprueba el **token del elemento** para GnosisRouter y llama a `splitPosition(sDAI, childMarket, amount)`. El primer argumento sigue siendo sDAI, pero el router toma el token del elemento. Si pasas el token del elemento como primer argumento, la llamada se revierte. Lee su dirección en `parentWrappedOutcome()` del mercado hijo
+4. **Negocia en Swapr.** Usa `exactInputSingle` en el router de Swapr para cambiar DOWN por UP si tu estimación es mayor que la del mercado, o UP por DOWN si es menor. Define `amountOutMinimum` para protegerte del deslizamiento de precio
 
-`mergePositions` deshace una división. Una cantidad igual de UP y DOWN vuelve a ser el token del elemento, y un conjunto completo de tokens de elementos vuelve a ser sDAI.
+El router de Swapr funciona con Algebra, así que `exactInputSingle` no tiene el campo `fee`, a diferencia de Uniswap V3:
+
+```solidity
+struct ExactInputSingleParams {
+    address tokenIn;
+    address tokenOut;
+    address recipient;
+    uint256 deadline;
+    uint256 amountIn;
+    uint256 amountOutMinimum;
+    uint160 limitSqrtPrice;
+}
+```
+
+`mergePositions(sDAI, market, amount)` deshace una división. Toma la misma cantidad de **todos** los tokens de resultado del mercado, incluido el token "inválido" que recibiste en la división, y cada uno necesita una aprobación para GnosisRouter. UP, DOWN e inválido vuelven a ser el token del elemento. Todos los tokens de elementos más el token inválido del mercado principal vuelven a ser sDAI. Sin el token inválido, la llamada se revierte.
 
 La negociación no se detiene en la cadena cuando la pregunta de un mercado se abre en Reality.eth. Los tokens pueden seguir negociándose después. Las preguntas de Devcon 8 se abrieron el 7 de noviembre de 2026, por ejemplo, y en uno de sus mercados [hubo una operación el 11 de noviembre](https://gnosisscan.io/tx/0x24405922292a5d8206671e1aeb3bc66b4bab9c2d39aa7319fcee01988f65d443).
 
@@ -99,7 +118,7 @@ La negociación no se detiene en la cadena cuando la pregunta de un mercado se a
 
 Cada mercado tiene una pregunta en Reality.eth. Cuando la pregunta se abre, cualquiera puede responderla con una fianza en xDAI. Cualquiera puede sustituir esa respuesta con al menos el doble de la fianza. La respuesta es definitiva cuando pasan 3,5 días (302.400 segundos) sin una nueva.
 
-Las respuestas se codifican según el tipo de mercado:
+Las respuestas se publican con `submitAnswer(bytes32 question_id, bytes32 answer, uint256 max_previous)`, con la fianza como valor. Lee el ID de la pregunta en `questionsIds()` del mercado. La respuesta se codifica según el tipo de mercado:
 
 | Mercado | Respuesta |
 |---|---|
@@ -112,7 +131,7 @@ Cuando la respuesta es definitiva, cualquiera puede llamar a `resolve()` en el m
 - **Tokens de elementos:** `GnosisRouter.redeemPositions(sDAI, parentMarket, outcomeIndexes, amounts)`
 - **Tokens UP y DOWN, directamente a sDAI:** `ConditionalRouter.redeemConditionalToCollateral(sDAI, childMarket, outcomeIndexes, parentOutcomeIndexes, amounts)`
 
-Cada token UP se canjea por `(score - lowerBound) / (upperBound - lowerBound)` de un token de elemento, y cada token DOWN por el resto. Si se seleccionan `n` elementos, cada token de un elemento seleccionado se canjea por `1 / n` sDAI. Los tokens de los elementos no seleccionados no se canjean por nada.
+Cada token UP se canjea por `(score - lowerBound) / (upperBound - lowerBound)` de un token de elemento, y cada token DOWN por el resto. Una puntuación igual o menor que `lowerBound` solo paga DOWN, y una igual o mayor que `upperBound` solo paga UP. Si se seleccionan `n` elementos, cada token de un elemento seleccionado se canjea por `1 / n` sDAI. Los tokens de los elementos no seleccionados no se canjean por nada. Si la respuesta final es "inválida", o un mercado principal termina sin ningún elemento seleccionado, solo paga el token inválido.
 
 ---
 
@@ -135,7 +154,9 @@ Una respuesta impugnada no llega a Kleros por sí sola. Alguien tiene que solici
   </Step>
 </Steps>
 
-A 15 de diciembre de 2026, ningún mercado de Foresight ha llegado a arbitraje. Otros mercados de Seer han usado los mismos proxies. La disputa 1661, por ejemplo, se creó el 8 de julio de 2025: [respuesta en Gnosis](https://gnosisscan.io/tx/0xfac349aa3e7a059e9e40ec85e3186e4fcc52bc39566f34fa300672af6878d804), [solicitud en Ethereum](https://etherscan.io/tx/0x421f908b7cf84724b68246001764b61dd43715df084238b10d231f6a122f19df), [solicitud recibida en Gnosis](https://gnosisscan.io/tx/0x79a0d7b950b1af94ccfc933dcacf4f4d421752a40c98694de510ecf7b93ce71e), [disputa creada en Ethereum](https://etherscan.io/tx/0x01c990e9f8129dd051f3073c0de1184ad5e9d6f0079b3a46094f2bfe12fa541a).
+A 15 de diciembre de 2026, ningún mercado de Foresight ha llegado a arbitraje. Otros mercados de Seer han usado los mismos proxies. La disputa 1661, por ejemplo, se creó el 8 de julio de 2025: [respuesta en Gnosis](https://gnosisscan.io/tx/0xfac349aa3e7a059e9e40ec85e3186e4fcc52bc39566f34fa300672af6878d804), [solicitud en Ethereum](https://etherscan.io/tx/0x421f908b7cf84724b68246001764b61dd43715df084238b10d231f6a122f19df), [solicitud recibida en Gnosis](https://gnosisscan.io/tx/0x79a0d7b950b1af94ccfc933dcacf4f4d421752a40c98694de510ecf7b93ce71e), [disputa creada en Ethereum](https://etherscan.io/tx/0x01c990e9f8129dd051f3073c0de1184ad5e9d6f0079b3a46094f2bfe12fa541a) y el [fallo recibido en Gnosis](https://gnosisscan.io/tx/0xbc7b8d511668b52bd05cc7b1ffa8e5b64c9e0224e6d5f795358fae6378c441fa) el 25 de julio de 2025. El fallo 1 pasó a ser la respuesta 0 en Reality.eth y sustituyó a la primera respuesta, que era 1.
+
+Los jurados ven la [MetaEvidence](https://cdn.kleros.link/ipfs/QmVkcsYWd22JkG2rq29wQzNeXP5WEZ9vyVrrnhzry5vdHa) del proxy y la [política de resolución de Seer](https://cdn.kleros.link/ipfs/QmPmRkXFUmzP4rq2YfD3wNwL8bg3WDxkYuvTP9A9UZm9gJ/seer-markets-resolution-policy.pdf).
 
 ---
 
