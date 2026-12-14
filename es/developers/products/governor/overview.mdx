@@ -165,6 +165,7 @@ total = appealCost + appealCost * multiplier / 10000
 - Si solo una lista está totalmente financiada cuando termina el periodo de apelación, esa lista gana, sea cual sea el fallo de los jurados
 - Lee la disputa en KlerosLiquid: `disputeStatus(disputeID)` (0 en espera, 1 apelable, 2 resuelta), `currentRuling(disputeID)`, `appealPeriod(disputeID)` para el inicio y el fin, y `appealCost(disputeID, extraData)`, con `arbitratorExtraData()` del gobernador
 - Se aceptan pagos parciales, y lo que supere el importe total se devuelve
+- El fallo 0 no se puede financiar, porque `fundAppeal` recibe la posición de una lista
 - Una vez resuelta la sesión, quienes contribuyeron recuperan su parte con `withdrawFeesAndRewards(beneficiary, session, round, submissionID)`
 
 ---
@@ -213,6 +214,21 @@ Se enviaron tres listas (13, 14 y 15) en la sesión 25 del gobernador de Proof o
 | Financiar la apelación de la lista 15: `fundAppeal(2)` | [`0x6c21f273…94548`](https://etherscan.io/tx/0x6c21f273241be2348bf6170434540f244388e395f7f94164a5a0c9d343294548) | 5 nov 2026 |
 | Ejecutar el fallo | [`0xac876f42…d56ee`](https://etherscan.io/tx/0xac876f42cdc9fa15346063629613922c6fac08cd9f3e0c2698de44352c9d56ee) | 10 nov 2026 |
 | Ejecutar la lista 15 | [`0x16b31535…68c48`](https://etherscan.io/tx/0x16b315357ad5d30b044b03df44f502bbb0ded89e1089fd9957449808e3f68c48) | 16 nov 2026 |
+
+### Una disputa que terminó con el fallo 0 {#a-dispute-that-ended-with-ruling-0}
+
+Se enviaron dos listas en la sesión 9 del gobernador de Fork DAO en Gnosis: la lista 7, con una transacción, y la lista 8, que estaba vacía. xKlerosLiquid dio el fallo 0 en la disputa 115 y nadie financió una apelación, así que no se aprobó ninguna lista ni se devolvió ningún depósito.
+
+| Paso | Transacción | Fecha |
+|---|---|---|
+| Enviar la lista 7 | [`0x9e4ed4fa…94a7f`](https://gnosisscan.io/tx/0x9e4ed4fa9837aa87c3a544939d41b3e721e74d0dad62be724084674b2b094a7f) | 29 jul 2023 |
+| Enviar la lista 8 | [`0x30d92fe8…16521`](https://gnosisscan.io/tx/0x30d92fe887f5751e26304112f0b99dd70c7ccafbd79b67661b32396d32b16521) | 1 ago 2023 |
+| Crear la disputa 115 | [`0xb9eaba9c…a4a8c`](https://gnosisscan.io/tx/0xb9eaba9c369c74b770b45ff69e6d6dbfc3a1bfb58f5d425df7646c90e0ea4a8c) | 5 ago 2023 |
+| Ejecutar el fallo | [`0x5e35dab0…c56ae`](https://gnosisscan.io/tx/0x5e35dab0c52048832f47feeb3259fdd5e753ba2960efd67e59d0d3c80adc56ae) | 26 ago 2023 |
+
+### Una lista retirada {#a-withdrawn-list}
+
+La lista 1 del gobernador de Fork DAO fue [enviada](https://gnosisscan.io/tx/0x9efcba65d6114719f3b5b12b5f6365e96f835a385693dffb6056502451a0737e) y [retirada](https://gnosisscan.io/tx/0x383786ac3387b258122ac4376068b529b2bd885e1fb5160190d2d1daa9192b12) 26 minutos después, el 2 de febrero de 2023. Era la única lista de su sesión, así que `_submissionID` era 0. Estaba vacía, así que `_listHash` eran 32 bytes a cero. El contrato no emite ningún evento al retirar una lista.
 
 ---
 

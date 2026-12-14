@@ -44,6 +44,7 @@ All contracts below are on Gnosis Chain unless marked otherwise.
 | sDAI (Savings xDAI) | [`0xaf204776c7245bF4147c2612BF6e5972Ee483701`](https://gnosisscan.io/address/0xaf204776c7245bF4147c2612BF6e5972Ee483701) |
 | sDAI adapter (xDAI to sDAI) | [`0xD499b51fcFc66bd31248ef4b28d656d67E591A94`](https://gnosisscan.io/address/0xD499b51fcFc66bd31248ef4b28d656d67E591A94) |
 | Swapr router | [`0xfFB643E73f280B97809A8b41f7232AB401a04ee1`](https://gnosisscan.io/address/0xfFB643E73f280B97809A8b41f7232AB401a04ee1) |
+| Swapr factory | [`0xA0864cCA6E114013AB0e27cbd5B6f4c8947da766`](https://gnosisscan.io/address/0xA0864cCA6E114013AB0e27cbd5B6f4c8947da766) |
 
 **Resolution and arbitration**
 
@@ -63,7 +64,53 @@ Anyone can create a session, either in the app at [foresight.kleros.io/create](h
 - `deploySession(params)` creates the parent market and all child markets in one transaction
 - `openPhasedSession(parent, multiCategoricalParent, metadataUri)` creates the parent market first. The same address then adds the child markets with `deploySessionChildBatch(sessionId, childBatch)`, in order, until every item has one. Use this when one transaction would need too much gas
 
-`metadataUri` is the IPFS address of the session's display metadata and cannot be empty. SessionFactory emits `ParentMarketDeployed` and `ChildMarketDeployed`, and `getSession(sessionId)` returns the parent market and the child markets. The parameter structs are in [`SessionFactory.sol`](https://github.com/kleros/foresight/blob/master/packages/contracts/contracts/SessionFactory.sol).
+`metadataUri` is the path `/ipfs/<CID>` of the session's display metadata and cannot be empty. SessionFactory emits `ParentMarketDeployed` and `ChildMarketDeployed`, and `getSession(sessionId)` returns the parent market and the child markets. These are the parameters, from [`SessionFactory.sol`](https://github.com/kleros/foresight/blob/master/packages/contracts/contracts/SessionFactory.sol):
+
+```solidity
+struct ParentCategoricalConfig {
+    string marketName;
+    string[] outcomes; // item names, without "invalid"
+    string[] tokenNames; // one per item
+    string category; // Reality.eth category, for example "misc"
+    string lang; // for example "en_US"
+    uint256 minBond; // lowest bond for an answer, in xDAI with 18 decimals
+    uint32 openingTime; // when the question can be answered, as a Unix time
+}
+
+struct ChildScalarConfig {
+    uint256 parentOutcomeIndex; // index of the item in the parent market
+    string marketName;
+    string[] outcomes; // ["DOWN", "UP"]
+    string[] tokenNames;
+    uint256 lowerBound; // with 18 decimals
+    uint256 upperBound; // with 18 decimals
+    uint256 minBond;
+    uint32 openingTime;
+    string category;
+    string lang;
+}
+
+struct DeploySessionParams {
+    ParentCategoricalConfig parent;
+    ChildScalarConfig[] children;
+    bool multiCategoricalParent; // true if several items can be selected
+    string metadataUri;
+}
+```
+
+The parent market needs at least two items and exactly one child per item, in the same order. Token names can have up to 31 bytes, and `upperBound` must be higher than `lowerBound`.
+
+<Warning>
+The contract does not check that the bounds use 18 decimals or that `openingTime` is in the future. A session with wrong values is created without an error.
+</Warning>
+
+The metadata file is JSON with three fields:
+
+- `schemaVersion`: 1
+- `session`: `title`, `description`, `heroImage`, `itemName`, `itemNamePlural`, `blocks`, and optionally `icon`
+- `children`: one entry per item, with `outcomeIndex`, `displayName`, `color`, and `blocks`
+
+`blocks` is a list of markdown or image blocks and can be empty. The types are in [`types.ts`](https://github.com/kleros/foresight/blob/master/packages/session-metadata/src/types.ts).
 
 For example, Devcon 8 session 13 uses this [metadata file](https://cdn.kleros.link/ipfs/QmSHHi9crsPASKMCZfxRBJ5T2DXa3nsdy8UEfhoitqNk4p) and these questions:
 
@@ -109,7 +156,7 @@ If one call in a batch fails, the whole batch reverts. To take tokens out, call 
 1. **Fund the wallet.** Send sDAI, or call `depositXDAI(receiver)` on the sDAI adapter with xDAI
 2. **Split sDAI into item tokens.** Approve sDAI to GnosisRouter, then call `splitPosition(sDAI, parentMarket, amount)`
 3. **Split an item token into UP and DOWN.** Approve the **item token** to GnosisRouter, then call `splitPosition(sDAI, childMarket, amount)`. The first argument is still sDAI, but the router takes the item token. Passing the item token as the first argument reverts. Read its address from `parentWrappedOutcome()` on the child market
-4. **Trade on Swapr.** Use `exactInputSingle` on the Swapr router to trade DOWN for UP if your estimate is higher than the market, or UP for DOWN if it is lower. Approve the token you sell to the Swapr router first, and set `amountOutMinimum` to protect against slippage
+4. **Trade on Swapr.** There is no pool between UP and DOWN. Each one trades against the item token, so the trade takes two swaps with `exactInputSingle` on the Swapr router. If your estimate is higher than the market, swap DOWN for the item token, then swap the item token for UP. If it is lower, swap UP for the item token, then the item token for DOWN. Approve the token you sell to the Swapr router before each swap, and set `amountOutMinimum` to protect against slippage
 
 The Swapr router runs Algebra, so `exactInputSingle` has no `fee` field, unlike Uniswap V3:
 
@@ -124,6 +171,10 @@ struct ExactInputSingleParams {
     uint160 limitSqrtPrice; // 0 for no price limit
 }
 ```
+
+To read the market's estimate, get the item token/UP pool with `poolByPair(tokenA, tokenB)` on the Swapr factory. A zero address means that the pool does not exist. The first value of `globalState()` on the pool is the square root price, and `p = (sqrtPrice / 2^96)^2`. If UP is `token0()` of the pool, one UP costs `p` item tokens. If not, it costs `1 / p`. The estimate is `lowerBound + UP price * (upperBound - lowerBound)`. An UP price of 0.75 with bounds 0 and 100 is an estimate of 75. If `liquidity()` is 0, the pool has no liquidity at that price.
+
+Foresight Credits are spent with `execute(to, data, amount, outputToken)` on CreditsManager. It burns the caller's credits and pays for a swap from sDAI on the Swapr router, and the caller must receive the output. The app swaps to wrapped xDAI, unwraps it, and calls `splitFromBase(parentMarket)` on GnosisRouter, which takes xDAI.
 
 `mergePositions(sDAI, market, amount)` reverses a split. It takes the same amount of **every** outcome token of the market, including the "invalid" token you received in the split, and each one needs an approval to GnosisRouter. UP, DOWN, and invalid merge back into the item token. All item tokens plus the parent's invalid token merge back into sDAI. Without the invalid token, the call reverts.
 
@@ -145,6 +196,8 @@ Answers are posted with `submitAnswer(bytes32 question_id, bytes32 answer, uint2
 | Any market, "invalid" | `0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff` |
 
 Reality.eth has these read methods, each with the question ID as the argument: `getOpeningTS`, `getMinBond`, `getBond`, `getBestAnswer`, `getFinalizeTS`, `isFinalized`, and `isPendingArbitration`.
+
+To get a bond back, call `claimWinnings(question_id, history_hashes, addrs, bonds, answers)` on Reality.eth after the answer is final, then `withdraw()`. The arrays list every answer from last to first, and the values are in the `LogNewAnswer` events. Each entry in `history_hashes` is the history hash from before that answer, so the last entry is 32 zero bytes.
 
 After the answer is final, anyone can call `resolve()` on the market to report the result to ConditionalTokens. Then the tokens can be redeemed:
 
@@ -169,7 +222,7 @@ A disputed answer does not go to Kleros by itself. Someone has to request arbitr
     The request crosses the bridge to the home proxy on Gnosis, and Reality.eth stops accepting answers to that question. Anyone then calls `handleNotifiedRequest(questionID, requester)` on the home proxy to send the confirmation back.
   </Step>
   <Step title="Dispute on Ethereum">
-    The confirmation crosses the bridge, and the foreign proxy creates a dispute in KlerosLiquid, in the General Court with 31 jurors. The ruling can be appealed with `fundAppeal(arbitrationID, ruling)` on the foreign proxy, where `arbitrationID` is the question ID as a number.
+    The confirmation crosses the bridge, and the foreign proxy creates a dispute in KlerosLiquid, in the General Court with 31 jurors. The ruling can be appealed with `fundAppeal(arbitrationID, ruling)` on the foreign proxy, where `arbitrationID` is the question ID as a number. After the ruling, `withdrawFeesAndRewardsForAllRounds(arbitrationID, beneficiary, ruling)` pays back contributions and rewards.
   </Step>
   <Step title="Ruling back to Gnosis">
     Anyone calls `executeRuling(disputeID)` on KlerosLiquid, and the ruling crosses the bridge. Anyone then calls `reportArbitrationAnswer(questionID, lastHistoryHash, lastAnswer, lastAnswerer)` on the home proxy, which makes it the final answer on Reality.eth. The answer is the ruling minus 1, and ruling 0 becomes "invalid".

@@ -44,6 +44,7 @@ Todos los contratos siguientes están en Gnosis Chain, salvo que se indique lo c
 | sDAI (Savings xDAI) | [`0xaf204776c7245bF4147c2612BF6e5972Ee483701`](https://gnosisscan.io/address/0xaf204776c7245bF4147c2612BF6e5972Ee483701) |
 | Adaptador de sDAI (de xDAI a sDAI) | [`0xD499b51fcFc66bd31248ef4b28d656d67E591A94`](https://gnosisscan.io/address/0xD499b51fcFc66bd31248ef4b28d656d67E591A94) |
 | Router de Swapr | [`0xfFB643E73f280B97809A8b41f7232AB401a04ee1`](https://gnosisscan.io/address/0xfFB643E73f280B97809A8b41f7232AB401a04ee1) |
+| Swapr factory | [`0xA0864cCA6E114013AB0e27cbd5B6f4c8947da766`](https://gnosisscan.io/address/0xA0864cCA6E114013AB0e27cbd5B6f4c8947da766) |
 
 **Resolución y arbitraje**
 
@@ -63,7 +64,53 @@ Cualquiera puede crear una sesión, en la aplicación en [foresight.kleros.io/cr
 - `deploySession(params)` crea el mercado principal y todos los mercados hijos en una transacción
 - `openPhasedSession(parent, multiCategoricalParent, metadataUri)` crea primero el mercado principal. Después, la misma dirección añade los mercados hijos con `deploySessionChildBatch(sessionId, childBatch)`, en orden, hasta que cada elemento tenga el suyo. Úsala cuando una sola transacción necesitaría demasiado gas
 
-`metadataUri` es la dirección de IPFS de los metadatos de presentación de la sesión y no puede estar vacía. SessionFactory emite `ParentMarketDeployed` y `ChildMarketDeployed`, y `getSession(sessionId)` devuelve el mercado principal y los mercados hijos. Las estructuras de los parámetros están en [`SessionFactory.sol`](https://github.com/kleros/foresight/blob/master/packages/contracts/contracts/SessionFactory.sol).
+`metadataUri` es la ruta `/ipfs/<CID>` de los metadatos de presentación de la sesión y no puede estar vacía. SessionFactory emite `ParentMarketDeployed` y `ChildMarketDeployed`, y `getSession(sessionId)` devuelve el mercado principal y los mercados hijos. Estos son los parámetros, tomados de [`SessionFactory.sol`](https://github.com/kleros/foresight/blob/master/packages/contracts/contracts/SessionFactory.sol):
+
+```solidity
+struct ParentCategoricalConfig {
+    string marketName;
+    string[] outcomes; // nombres de los elementos, sin "inválido"
+    string[] tokenNames; // uno por elemento
+    string category; // categoría de Reality.eth, por ejemplo "misc"
+    string lang; // por ejemplo "en_US"
+    uint256 minBond; // fianza mínima para una respuesta, en xDAI con 18 decimales
+    uint32 openingTime; // cuándo se puede responder la pregunta, en tiempo Unix
+}
+
+struct ChildScalarConfig {
+    uint256 parentOutcomeIndex; // índice del elemento en el mercado principal
+    string marketName;
+    string[] outcomes; // ["DOWN", "UP"]
+    string[] tokenNames;
+    uint256 lowerBound; // con 18 decimales
+    uint256 upperBound; // con 18 decimales
+    uint256 minBond;
+    uint32 openingTime;
+    string category;
+    string lang;
+}
+
+struct DeploySessionParams {
+    ParentCategoricalConfig parent;
+    ChildScalarConfig[] children;
+    bool multiCategoricalParent; // true si se pueden seleccionar varios elementos
+    string metadataUri;
+}
+```
+
+El mercado principal necesita al menos dos elementos y exactamente un hijo por elemento, en el mismo orden. Los nombres de los tokens pueden tener hasta 31 bytes, y `upperBound` debe ser mayor que `lowerBound`.
+
+<Warning>
+El contrato no comprueba que los límites usen 18 decimales ni que `openingTime` esté en el futuro. Una sesión con valores incorrectos se crea sin ningún error.
+</Warning>
+
+El archivo de metadatos es un JSON con tres campos:
+
+- `schemaVersion`: 1
+- `session`: `title`, `description`, `heroImage`, `itemName`, `itemNamePlural`, `blocks` y, opcionalmente, `icon`
+- `children`: una entrada por elemento, con `outcomeIndex`, `displayName`, `color` y `blocks`
+
+`blocks` es una lista de bloques de markdown o imagen y puede estar vacía. Los tipos están en [`types.ts`](https://github.com/kleros/foresight/blob/master/packages/session-metadata/src/types.ts).
 
 Por ejemplo, la sesión 13 de Devcon 8 usa este [archivo de metadatos](https://cdn.kleros.link/ipfs/QmSHHi9crsPASKMCZfxRBJ5T2DXa3nsdy8UEfhoitqNk4p) y estas preguntas (en inglés):
 
@@ -109,7 +156,7 @@ Si falla una llamada de un lote, se revierte el lote completo. Para sacar tokens
 1. **Añade fondos a la billetera.** Envía sDAI, o llama a `depositXDAI(receiver)` en el adaptador de sDAI con xDAI
 2. **Divide el sDAI en tokens de elementos.** Aprueba sDAI para GnosisRouter y llama a `splitPosition(sDAI, parentMarket, amount)`
 3. **Divide un token de elemento en UP y DOWN.** Aprueba el **token del elemento** para GnosisRouter y llama a `splitPosition(sDAI, childMarket, amount)`. El primer argumento sigue siendo sDAI, pero el router toma el token del elemento. Si pasas el token del elemento como primer argumento, la llamada se revierte. Lee su dirección en `parentWrappedOutcome()` del mercado hijo
-4. **Negocia en Swapr.** Usa `exactInputSingle` en el router de Swapr para cambiar DOWN por UP si tu estimación es mayor que la del mercado, o UP por DOWN si es menor. Aprueba antes el token que vendes para el router de Swapr y define `amountOutMinimum` para protegerte del deslizamiento de precio
+4. **Negocia en Swapr.** No hay ningún pool entre UP y DOWN. Cada uno se negocia contra el token del elemento, así que la operación requiere dos swaps con `exactInputSingle` en el router de Swapr. Si tu estimación es mayor que la del mercado, cambia DOWN por el token del elemento y luego el token del elemento por UP. Si es menor, cambia UP por el token del elemento y luego el token del elemento por DOWN. Antes de cada swap, aprueba el token que vendes para el router de Swapr y define `amountOutMinimum` para protegerte del deslizamiento de precio
 
 El router de Swapr funciona con Algebra, así que `exactInputSingle` no tiene el campo `fee`, a diferencia de Uniswap V3:
 
@@ -124,6 +171,10 @@ struct ExactInputSingleParams {
     uint160 limitSqrtPrice; // 0 para no limitar el precio
 }
 ```
+
+Para leer la estimación del mercado, obtén el pool token del elemento/UP con `poolByPair(tokenA, tokenB)` en la factory de Swapr. Una dirección cero significa que el pool no existe. El primer valor de `globalState()` en el pool es la raíz cuadrada del precio, y `p = (sqrtPrice / 2^96)^2`. Si UP es `token0()` del pool, un UP cuesta `p` tokens del elemento. Si no, cuesta `1 / p`. La estimación es `lowerBound + precio de UP * (upperBound - lowerBound)`. Un precio de UP de 0,75 con límites 0 y 100 es una estimación de 75. Si `liquidity()` es 0, el pool no tiene liquidez a ese precio.
+
+Los Foresight Credits se gastan con `execute(to, data, amount, outputToken)` en CreditsManager. Quema los créditos de quien llama y paga un swap desde sDAI en el router de Swapr, y quien llama debe recibir el resultado. La aplicación cambia a xDAI envuelto, lo desenvuelve y llama a `splitFromBase(parentMarket)` en GnosisRouter, que acepta xDAI.
 
 `mergePositions(sDAI, market, amount)` deshace una división. Toma la misma cantidad de **todos** los tokens de resultado del mercado, incluido el token "inválido" que recibiste en la división, y cada uno necesita una aprobación para GnosisRouter. UP, DOWN e inválido vuelven a ser el token del elemento. Todos los tokens de elementos más el token inválido del mercado principal vuelven a ser sDAI. Sin el token inválido, la llamada se revierte.
 
@@ -145,6 +196,8 @@ Las respuestas se publican con `submitAnswer(bytes32 question_id, bytes32 answer
 | Cualquier mercado, "inválido" | `0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff` |
 
 Reality.eth tiene estos métodos de lectura, cada uno con el ID de la pregunta como argumento: `getOpeningTS`, `getMinBond`, `getBond`, `getBestAnswer`, `getFinalizeTS`, `isFinalized` e `isPendingArbitration`.
+
+Para recuperar una fianza, llama a `claimWinnings(question_id, history_hashes, addrs, bonds, answers)` en Reality.eth cuando la respuesta sea definitiva, y después a `withdraw()`. Las listas contienen todas las respuestas, de la última a la primera, y los valores están en los eventos `LogNewAnswer`. Cada entrada de `history_hashes` es el hash del historial anterior a esa respuesta, así que la última entrada son 32 bytes a cero.
 
 Cuando la respuesta es definitiva, cualquiera puede llamar a `resolve()` en el mercado para comunicar el resultado a ConditionalTokens. Entonces los tokens pueden canjearse:
 
@@ -169,7 +222,7 @@ Una respuesta impugnada no llega a Kleros por sí sola. Alguien tiene que solici
     La solicitud cruza el puente hasta el home proxy en Gnosis, y Reality.eth deja de aceptar respuestas a esa pregunta. Después, cualquiera llama a `handleNotifiedRequest(questionID, requester)` en el home proxy para enviar la confirmación de vuelta.
   </Step>
   <Step title="Disputa en Ethereum">
-    La confirmación cruza el puente, y el foreign proxy crea una disputa en KlerosLiquid, en General Court con 31 jurados. El fallo puede apelarse con `fundAppeal(arbitrationID, ruling)` en el foreign proxy, donde `arbitrationID` es el ID de la pregunta como número.
+    La confirmación cruza el puente, y el foreign proxy crea una disputa en KlerosLiquid, en General Court con 31 jurados. El fallo puede apelarse con `fundAppeal(arbitrationID, ruling)` en el foreign proxy, donde `arbitrationID` es el ID de la pregunta como número. Después del fallo, `withdrawFeesAndRewardsForAllRounds(arbitrationID, beneficiary, ruling)` devuelve las contribuciones y las recompensas.
   </Step>
   <Step title="El fallo vuelve a Gnosis">
     Cualquiera llama a `executeRuling(disputeID)` en KlerosLiquid, y el fallo cruza el puente. Después, cualquiera llama a `reportArbitrationAnswer(questionID, lastHistoryHash, lastAnswer, lastAnswerer)` en el home proxy, que lo convierte en la respuesta definitiva en Reality.eth. La respuesta es el fallo menos 1, y el fallo 0 pasa a ser "inválido".
