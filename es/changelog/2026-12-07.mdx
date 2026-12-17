@@ -1,0 +1,24 @@
+---
+title: "7 de diciembre de 2026"
+description: "Recompensas de staking de noviembre en Court, enlaces de correo de Foresight que abren la nueva app, rutas de la testnet de Arc en el SDK de VeaShi y correcciones en Dispute Resolver."
+---
+
+## Actualizaciones {#updates}
+
+### Recompensas de staking de noviembre disponibles para reclamar {#november-staking-rewards-available-to-claim}
+
+Las recompensas de staking de PNK de noviembre de 2026 ya están disponibles en [Kleros Court](/es/court/overview). Abre el modal de reclamación en Ethereum o Gnosis para cobrarlas.
+
+### Los enlaces de correo de Foresight abren la nueva app {#foresight-email-links-open-the-new-app}
+
+Los enlaces de los correos de mercado resuelto de [Foresight](/es/products/foresight) abren ahora el mercado en foresight.kleros.io en lugar de una página inexistente. El enlace para darse de baja de esos correos también lleva a la app de Foresight.
+
+### Rutas de la testnet de Arc en el SDK de VeaShi {#arc-testnet-routes-in-the-veashi-sdk}
+
+La versión 0.1.1 de `@kleros/veashi-sdk` añade rutas entre la testnet de Arc y Arbitrum Sepolia, en ambas direcciones, con pares de Axelar, CCTP v2 y LayerZero. También corrige la dirección de Hashi para la ruta de Arbitrum Sepolia a Sepolia. Consulta [Direcciones de despliegue de Vea](/es/developers/crosschain/vea-deployment-addresses).
+
+## Corrección de errores {#bug-fixes}
+
+**Retry en Dispute Resolver**: pulsar Retry en el [Dispute Resolver](/es/developers/products/dispute-resolver/overview) muestra ahora el progreso mientras la sección se vuelve a cargar, ya sea como un indicador giratorio en el botón o como el marcador de carga de la sección. Una segunda pulsación se ignora.
+
+**Confirmación de financiación de apelaciones**: después de financiar una apelación, la confirmación aparece y puedes volver a financiar en cuanto se lee la financiación de la ronda, aunque los documentos de pruebas tarden en cargarse.

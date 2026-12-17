@@ -6,10 +6,10 @@ description: "Guía paso a paso de Kleros Curate V1: crea una lista, regístrala
 # Tutorial de Curate {#curate-tutorial}
 
 <Warning>
-**Classic Curate está en proceso de retirada.** Los contratos de Classic Curate siguen desplegados y sin cambios, por lo que las listas Classic existentes siguen funcionando: todavía se pueden enviar, impugnar y consultar elementos. Kleros no lanzará nuevos registros en Classic Curate, y se está desactivando la creación de listas Classic desde los frontends de Kleros. **Light Curate y Stake Curate no se ven afectados** y siguen siendo totalmente compatibles; las nuevas listas, incluidos los registros Kleros Verified que aparecen en la página de inicio de la [aplicación Curate](https://curate.kleros.io), se crean en Light Curate.
+**Classic Curate está retirado en la aplicación Curate.** Ya no puedes explorar listas Classic, enviar elementos a ellas ni crearlas en la [aplicación Curate](https://curate.kleros.io). La dirección de una lista Classic abre ahora una página **Classic lists are retired** que enlaza al contrato en el explorador de bloques. Los contratos de Classic Curate siguen desplegados en la cadena, con sus entradas y su historial. **Light Curate y Stake Curate no se ven afectados.** La aplicación Curate llama a las listas de Light Curate **Standard lists**, y solo las listas Standard y Stake pueden ser Kleros Verified.
 </Warning>
 
-Este tutorial explica cómo crear listas en Kleros Curate V1 y cómo enviar e impugnar elementos en ellas. Solo Classic Curate está en proceso de retirada: crea las nuevas listas en Light Curate.
+Este tutorial explica cómo crear listas en Kleros Curate V1 y cómo enviar e impugnar elementos en ellas. Utiliza Light Curate, que la [aplicación Curate](https://curate.kleros.io) llama **Standard lists**.
 
 Las listas de Curate se despliegan como contratos inteligentes. La plataforma utiliza una estructura jerárquica en la que las listas de nivel superior pueden contener sublistas.
 
@@ -18,36 +18,26 @@ Las listas de Curate se despliegan como contratos inteligentes. La plataforma ut
 ## Crea una lista {#create-a-list}
 
 <Note>
-Se está desactivando la creación de listas de Classic Curate desde los frontends de Kleros. Crea las nuevas listas en Light Curate.
+La aplicación Curate solo crea listas Standard (Light Curate) y Stake. Ya no se pueden crear listas Classic. Para las listas Stake, consulta [Stake Curate](/es/products/stake-curate).
 </Note>
 
-Accede a la página de creación de listas mediante el botón **Create a List** de la cabecera.
+Haz clic en **Launch a list** en la aplicación Curate y elige una lista Standard para abrir el asistente de creación de listas.
 
 <Steps>
-  <Step title="Establece los parámetros básicos">
-    - **Título**: el nombre de tu lista (por ejemplo, "Hip Hop Legends")
-    - **Descripción**: un breve resumen del propósito de la lista
-    - **Criterios de aceptación**: información fundamental que especifica qué envíos se aceptan o se rechazan
-    - **Nombre del elemento**: la etiqueta para cada envío (por ejemplo, "Hip Hop Legend")
-    - **Configuración de depósitos**: una configuración mediante controles deslizantes que equilibra el coste de envío con el control de calidad
-    - **Selección del tribunal**: elige el tribunal de arbitraje según la complejidad y el valor de la lista
+  <Step title="List">
+    - **Name**: el nombre de tu lista (por ejemplo, "Hip Hop Legends")
+    - **Description**: un breve resumen del propósito de la lista
+    - **List logo**: la imagen que se muestra con tu lista
+    - **Listing policy (PDF)**: los criterios de aceptación que especifican qué envíos se aceptan o se rechazan
   </Step>
-  <Step title="Configura los parámetros avanzados (opcional)">
-    Los usuarios avanzados pueden establecer cada depósito por separado:
-
-    - Depósito de envío
-    - Depósito de retirada
-    - Depósito de impugnación de un envío
-    - Depósito de impugnación de una retirada
+  <Step title="Deposit">
+    Establece el **Submission deposit** y elige el **Court** y los **Jurors in the first round** según la complejidad y el valor de la lista. En **Advanced options**, puedes establecer cada depósito por separado (envío, retirada, impugnación de un envío e impugnación de una retirada), el periodo de impugnación, el governor y los stakes de apelación.
   </Step>
-  <Step title="Define los campos de la lista">
-    Añade campos personalizados para los envíos (texto, imágenes y otros tipos). Activa **Index** en un campo para que se pueda buscar.
+  <Step title="Item">
+    Añade los campos para los envíos (texto, imágenes y otros tipos) y marca como **Identifier** los campos que identifican una entrada. Establece el nombre del elemento, la etiqueta para cada envío (por ejemplo, "Hip Hop Legend").
   </Step>
-  <Step title="Parámetros de la lista de insignias (opcional)">
-    Un sistema opcional por niveles permite que los envíos obtengan insignias adicionales según criterios específicos.
-  </Step>
-  <Step title="Despliega">
-    Paga las tasas de despliegue del contrato desde tu billetera para lanzar la lista.
+  <Step title="Deploy">
+    Despliega la lista con una sola transacción desde tu billetera.
   </Step>
 </Steps>
 
@@ -57,10 +47,10 @@ Accede a la página de creación de listas mediante el botón **Create a List** 
 ## Regístrala en la List of Lists {#register-in-the-list-of-lists}
 
 <Note>
-La List of Lists funciona ahora en Light Curate. Los registros Kleros Verified que aparecen en la página de inicio de Curate pasaron de Classic a Light Curate en agosto de 2026, con nuevas direcciones de contrato.
+Las listas de listas de Kleros funcionan en Light Curate, y solo las listas registradas en ellas son Kleros Verified. El 17 de noviembre de 2026, Kleros sustituyó su lista de listas de Gnosis Chain por una nueva en `0x5f688a4bac5e2787ef1d9de325831e537ee4cffa`. La anterior (`0x2418d887d0d0fe03b793a6af4321fa488226a0b5`) ya no otorga Kleros Verified, así que envía las nuevas listas de Gnosis a la nueva dirección.
 </Note>
 
-Envía la lista desplegada al registro principal haciendo clic en **Submit List** y pagando un depósito de confirmación. Así se mostrará en la página de inicio de Curate.
+Tras el despliegue, haz clic en **Submit it to** seguido del nombre de la lista de listas. La aplicación Curate abre la página de envío de la lista de listas con tu nueva lista ya rellenada, donde la envías y pagas el depósito. Una vez registrada en la lista de listas, tu lista es Kleros Verified en la aplicación Curate.
 
 ---
 
@@ -72,6 +62,18 @@ Envía la lista desplegada al registro principal haciendo clic en **Submit List*
 <Tip>
 Redacta con cuidado tus criterios de aceptación antes de desplegar. Los jurados fallan sobre las impugnaciones según la política de tu lista, así que unos criterios ambiguos dan lugar a resultados impredecibles.
 </Tip>
+
+### Busca y exporta entradas {#find-and-export-entries}
+
+- **Búsqueda**: haz clic en la lupa de la barra de la aplicación o pulsa ⌘K en un Mac (Ctrl K en otros sistemas). Una sola búsqueda encuentra listas por nombre, entradas de todas las listas Standard y Stake (agrupadas por lista, con la red de cada lista) y el perfil de una dirección pegada.
+- **Filtro de red**: en las listas cuyo primer campo identificador es una dirección enriquecida (como Address Tags), el menú **Network** junto a **Status** filtra las entradas por una o varias redes.
+- **Exportar CSV**: el botón **Export CSV** de la barra de herramientas de la lista descarga todas las entradas que coinciden con los filtros, el orden y la búsqueda actuales, no solo la página en pantalla. El archivo contiene los campos de la lista, el estado de cada entrada, su ID y un enlace a su página.
+
+### Financia una apelación {#fund-an-appeal}
+
+Mientras se puede financiar una apelación, el panel del caso en curso de la entrada muestra la parte de la tasa de apelación de cada lado, su plazo y lo que pueden ganar quienes lo respaldan. Haz clic en **Fund the submitter** (o **Fund the requester** en una solicitud de retirada) o en **Fund the challenger** para contribuir a ese lado, o usa **Contribute fees** en la parte superior de la página de la entrada. Solo empieza una nueva ronda si ambos lados están totalmente financiados. Si solo un lado está totalmente financiado, gana. Si ninguno lo está, el fallo se mantiene.
+
+En una entrada de una lista Standard, si tu billetera conectada es la del solicitante o la del impugnador, la página muestra cuánto tiempo te queda para financiar. El panel **Disputes** del dashboard muestra primero tus propios casos en el tribunal, marcados como **Your case**.
 
 ---
 

@@ -10,7 +10,7 @@ Esta página trata Light Curate (V1). Para Curate V2, consulta la [sección de C
 </Note>
 
 <Warning>
-**Classic Curate está en proceso de retirada.** Los contratos de Classic Curate siguen desplegados y sin cambios, por lo que las listas Classic existentes siguen funcionando: todavía se pueden enviar, impugnar y consultar elementos. Kleros no lanzará nuevos registros en Classic Curate, y se está desactivando la creación de listas Classic desde los frontends de Kleros. **Light Curate y Stake Curate no se ven afectados** y siguen siendo totalmente compatibles; las nuevas listas, incluidos los registros Kleros Verified que aparecen en la página de inicio de la [aplicación Curate](https://curate.kleros.io), se crean en Light Curate.
+**Classic Curate está retirado en la aplicación Curate.** Ya no puedes explorar listas Classic, enviar elementos a ellas ni crearlas en la [aplicación Curate](https://curate.kleros.io). La dirección de una lista Classic abre ahora una página **Classic lists are retired** que enlaza al contrato en el explorador de bloques. Los contratos de Classic Curate siguen desplegados en la cadena, con sus entradas y su historial. **Light Curate y Stake Curate no se ven afectados.** La aplicación Curate llama a las listas de Light Curate **Standard lists**, y solo las listas Standard y Stake pueden ser Kleros Verified.
 </Warning>
 
 ---
@@ -316,7 +316,7 @@ Antes de tocar el MetaEvidence o los depósitos de una dirección que no conoces
 7. Llama a `addItem("/ipfs/<hash>")` con `msg.value = deposit`.
 
 <Note>
-Desplegar una lista no hace que sea visible en el frontend de Curate: también debe registrarse en la lista de listas. Desde agosto de 2026, la lista de listas (los registros Kleros Verified de la página de inicio de Curate) funciona en Light Curate, en `0x2418D887d0d0Fe03b793A6aF4321fa488226A0b5` en Gnosis y en `0x2aCF59a420cA888f46d46974f62570F8a38Cd4Da` en la red principal de Ethereum.
+Desplegar una lista no hace que sea Kleros Verified en el frontend de Curate: también debe registrarse en la lista de listas de Kleros. Desde agosto de 2026, la lista de listas funciona en Light Curate, en `0x5f688a4bac5e2787ef1d9de325831e537ee4cffa` en Gnosis y en `0x2aCF59a420cA888f46d46974f62570F8a38Cd4Da` en la red principal de Ethereum. Kleros sustituyó la lista de listas de Gnosis el 17 de noviembre de 2026: la anterior, `0x2418D887d0d0Fe03b793A6aF4321fa488226A0b5`, sigue funcionando en la cadena, pero ya no otorga Kleros Verified.
 </Note>
 
 ---

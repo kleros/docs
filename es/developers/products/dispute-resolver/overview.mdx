@@ -18,7 +18,8 @@ Dispute Resolver (antes "Resolve") es una aplicación web de V1 en [resolve.kler
 
 - **Subida de archivos**: las subidas de evidencias pasan por Atlas hasta IPFS, con un mensaje informativo de SIWE en el paso de subida
 - **Visualización de evidencias**: la interfaz normaliza los datos de evidencias de PoH (incluidos los envíos antiguos y los datos que no son objetos). Desde octubre de 2026, Dispute Resolver y Court solo ejecutan los scripts de visualización de casos que Kleros ha revisado. Si un caso usa un script que no se ha revisado, sus datos se consideran no válidos y se aconseja a los jurados negarse a arbitrar hasta que se revise el script
-- **MetaEvidence**: se obtiene mediante un enfoque basado en una API
+- **MetaEvidence**: se lee del evento `MetaEvidence` del contrato arbitrable en la cadena. Una API de meta-evidence de Kleros proporciona la URI solo cuando no se encuentra el evento. La URI de la meta-evidence y cualquier URI de script dinámico deben ser rutas de IPFS; de lo contrario, los datos del caso se muestran como no válidos
+- **Fallos y apelaciones**: la decisión muestra el fallo que aplicó el contrato arbitrable, y cada tarjeta de financiación de apelación muestra cuándo se cierra su financiación. Una vez ejecutado el fallo, la página del caso muestra **Executed**. Las cuentas actualizadas mediante EIP-7702 a un código de billetera que no puede recibir reembolsos ni recompensas de apelación ven una advertencia encima de las tarjetas de financiación y en el panel Withdraw
 - **Casos de Realitio**: las opciones de respuesta se construyen a partir de la pregunta de Reality.eth en la cadena y de su plantilla, igual que en Court. Aparece un aviso en la página del caso cuando otras interfaces muestran opciones distintas, o cuando los parámetros de la pregunta están mal formados o las opciones no se pueden verificar
 - **Creación de disputas**: el formulario de creación de disputas valida los datos antes del envío
 
@@ -36,7 +37,7 @@ Dispute Resolver solo puede crear y gestionar disputas en las cadenas en las que
 | Gnosis Chiado | Testnet | ✅ Compatible |
 
 <Warning>
-  El selector de redes también muestra otras cadenas, como Polygon, Arbitrum One, Optimism, Base (y Base Sepolia), zkSync Era, Unichain y Redstone, que proceden de una configuración de redes compartida de Kleros. Son entradas entre cadenas **sin Court V1 ni Arbitrable Proxy desplegados**, por lo que aparecen en la lista, pero crear una disputa en ellas no funciona. Usa una de las redes compatibles indicadas arriba.
+  El selector de redes también muestra otras cadenas: Polygon, Arbitrum One y Arbitrum Sepolia, Optimism Sepolia, Base y Base Sepolia, zkSync Era y zkSync Era Sepolia, y Unichain y Unichain Sepolia. Estas cadenas **no tienen Court V1 ni Arbitrable Proxy desplegados**. En ellas, la aplicación muestra un mensaje en lugar de las disputas abiertas o del formulario de creación de disputas. Usa una de las redes compatibles indicadas arriba.
 </Warning>
 
 Para ver el historial de cambios, consulta el [registro de cambios](/changelog) y las [actualizaciones para desarrolladores del blog de Kleros](https://blog.kleros.io/tag/developer/).

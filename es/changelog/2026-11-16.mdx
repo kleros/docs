@@ -1,0 +1,21 @@
+---
+title: "16 de noviembre de 2026"
+description: "Court muestra el plazo de apelación de la parte perdedora debajo de la cronología del caso, y el validador de Vea escribe registros en JSON de forma predeterminada."
+---
+
+## Actualizaciones {#updates}
+
+### Plazo de apelación de la parte perdedora en Court {#losing-side’s-appeal-deadline-in-court}
+
+Durante el periodo de apelación, las páginas de casos de [Kleros Court](/es/court/overview) muestran ahora el plazo de la parte perdedora como un aviso debajo de la cronología, en lugar de dentro del paso Appeal.
+
+- **Cuenta atrás**: el aviso cuenta el tiempo hasta el plazo de la parte perdedora y te recuerda que la parte ganadora tiene hasta el final del periodo. Una vez vencido el plazo, indica que el plazo de la parte perdedora ha concluido.
+- **Contratos no reconocidos**: cuando Court no puede leer el plazo, el aviso indica que la parte perdedora puede disponer de menos tiempo que el periodo completo para financiar una apelación.
+- **Tras el periodo**: el aviso desaparece cuando termina el periodo de apelación.
+- **Cuadro de decisión**: la línea del fallo del tribunal se resalta ahora en amarillo.
+
+Consulta [Apelaciones](/es/court/appeals).
+
+### Registros en JSON para el validador de Vea {#json-logs-for-the-vea-validator}
+
+El validador de [Vea](/es/developers/crosschain/vea-bridge) escribe ahora de forma predeterminada un objeto JSON por línea en stdout, como ya hace el relayer, para que los recolectores de registros y los consumidores de `docker logs` puedan analizarlo. Establece `LOCAL_DEPLOY=true` para obtener en una terminal los registros en color y legibles. Los validadores desplegados no necesitan cambiar su configuración.

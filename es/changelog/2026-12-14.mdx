@@ -1,0 +1,22 @@
+---
+title: "14 de diciembre de 2026"
+description: "Las imágenes se comprueban antes de mostrarse en Court, Dispute Resolver y Escrow, y las páginas de casos de Dispute Resolver se actualizan cuando vuelves a ellas."
+---
+
+## Actualizaciones {#updates}
+
+### Imágenes comprobadas antes de mostrarse {#images-checked-before-they-display}
+
+[Kleros Court](/es/court/overview), el [Dispute Resolver](/es/developers/products/dispute-resolver/overview) y [Escrow](/es/products/escrow) comprueban ahora las imágenes aportadas por los usuarios antes de mostrarlas, de modo que un archivo defectuoso ya no puede bloquear una página. Esto abarca las imágenes de las descripciones de casos y tribunales en Court, las preguntas, descripciones y pruebas de disputas en el Dispute Resolver, y las descripciones de transacciones, pruebas y avatares de ENS en Escrow.
+
+- Solo se muestran en línea imágenes PNG, JPEG, GIF y WebP. Las imágenes SVG nunca se muestran en línea.
+- Las imágenes están limitadas a 8192 px por lado, 50 megapíxeles, 1000 fotogramas y 20 MB.
+- Una imagen que no supera la comprobación muestra "Image could not be shown" con un enlace al archivo. Las imágenes alojadas en otros sitios solo se abren tras una confirmación.
+
+### Enlaces de adjuntos verificados en Escrow {#verified-attachment-links-in-escrow}
+
+[Escrow](/es/products/escrow) enlaza un adjunto directamente solo cuando apunta a un archivo IPFS válido en la pasarela de Kleros. Otros enlaces https se abren a través del aviso de enlace externo, y cualquier otro valor se muestra como texto sin formato después de "Link could not be verified:".
+
+### Las páginas de casos de Dispute Resolver se actualizan al volver {#dispute-resolver-case-pages-refresh-on-return}
+
+Cuando vuelves a una pestaña de un caso abierto en el [Dispute Resolver](/es/developers/products/dispute-resolver/overview), la página se recarga si la disputa pasó a un nuevo periodo o si se ejecutó su fallo. La página espera mientras tienes una transacción pendiente, un borrador de pruebas o una cantidad de financiación escrita, para que no pierdas nada de lo que introdujiste.
