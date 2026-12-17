@@ -1,0 +1,56 @@
+---
+title: "30 de noviembre de 2026"
+description: "Un Curate rediseñado con las listas Classic retiradas, pruebas en Markdown y una nueva lista de listas en Gnosis, además de avisos más claros en Dispute Resolver y correcciones en las apelaciones."
+---
+
+## Nuevas funciones {#new-features}
+
+### Curate rediseñado {#redesigned-curate}
+
+[Curate](/es/products/curate) tiene una nueva interfaz, con un panel, Browse, perfiles de curadores y una guía.
+
+- **Listas Standard**: las listas de Light Curate se llaman ahora listas Standard en la app. Las listas de Stake llevan una etiqueta **Stake**. Los enlaces antiguos siguen funcionando.
+- **Cronología de la disputa**: mientras un caso de Kleros Court está abierto, las páginas de las entradas muestran sus periodos, el plazo actual y cuándo se espera el fallo.
+- **Títulos de los fallos**: los votos de los jurados y el fallo usan las respuestas propias de la disputa, como "Yes, Add It" o "No, Don't Add It", igual que Kleros Court.
+- **Insignias de curador**: las insignias del perfil tienen ahora diez niveles en lugar de cinco. Nadie pierde nivel.
+- **Aviso de duplicado**: la página de envío señala una entrada que ya está en la lista antes de que pagues un depósito.
+
+### Markdown en las pruebas de Curate {#markdown-in-curate-evidence}
+
+Las descripciones de pruebas escritas en Markdown se muestran ahora como texto con formato. Los formularios de pruebas, impugnación y retirada tienen un interruptor **Preview** que muestra la descripción tal como aparecerá.
+
+## Actualizaciones {#updates}
+
+### Curate Classic retirado {#classic-curate-retired}
+
+Las listas Classic no tenían solicitudes abiertas ni actividad en 90 días. Los enlaces de listas, entradas y envíos de Classic muestran ahora una página "Classic lists are retired" con el contrato en el explorador de bloques. Consulta [Curate Classic](/es/developers/products/curate/curate-classic).
+
+### Nueva lista de listas en Gnosis {#new-gnosis-list-of-lists}
+
+Las listas Kleros Verified en Gnosis proceden ahora de una nueva lista de listas de Kleros, que solo acepta listas Standard y Stake. El estado de ninguna lista ha cambiado. Los asistentes de listas envían allí las nuevas listas.
+
+### Despliegue de listas más sencillo en Curate {#simpler-list-deployment-in-curate}
+
+Las insignias se han retirado, por lo que desplegar una lista Standard requiere ahora una sola transacción con dos subidas y cuesta aproximadamente la mitad de gas. Las listas de insignias existentes siguen pudiéndose leer, pero no admiten nuevas entradas.
+
+### Cambios de gobernanza revisados antes de enviarse {#governance-changes-reviewed-before-sending}
+
+Los gobernadores de listas revisan ahora cada cambio antes de enviarlo, con cada valor antes y después y su efecto en las solicitudes abiertas. Una nueva dirección de gobernador se comprueba primero, y un nuevo PDF de política se escribe en los archivos actuales de la lista. Los propietarios de Safe ven la función y los valores en lugar de calldata sin procesar.
+
+### Páginas de Curate más rápidas {#faster-curate-pages}
+
+El panel, Browse y las páginas de perfil cargan aproximadamente el doble de rápido en la primera visita.
+
+### Aviso de solo lectura más claro en Dispute Resolver {#clearer-view-only-banner-in-dispute-resolver}
+
+El aviso del [Dispute Resolver](/es/developers/products/dispute-resolver/overview) indica ahora por qué una disputa es de solo lectura. Una lectura fallida te pide que recargues en lugar de calificar el contrato de incompatible. En las disputas de gobernador, ya no dice que las apelaciones no se pueden financiar aquí.
+
+## Corrección de errores {#bug-fixes}
+
+**Apelaciones de gobernador en Dispute Resolver**: cuando no se cargan los nombres de las listas de una disputa de gobernador, la sección Appeal muestra ahora **Appeal unavailable** con Retry en lugar de financiar tarjetas genéricas de Yes y No.
+
+**Reintentos de despliegue en Curate**: volver a desplegar una lista reutiliza los archivos ya subidos. Cuando se alcanza el límite de 5 subidas por minuto por cartera, Curate lo indica claramente.
+
+**Apelaciones y recompensas en Curate**: los diálogos de apelación envían exactamente la cantidad escrita y muestran el plazo de cada parte. La retirada de recompensas de las listas Standard vuelve a funcionar.
+
+**Notificaciones por correo de Curate eliminadas**: el formulario de suscripción por correo ha desaparecido, porque su servicio de notificaciones ya no funciona.
