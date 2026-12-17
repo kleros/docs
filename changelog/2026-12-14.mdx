@@ -1,0 +1,22 @@
+---
+title: "December 14, 2026"
+description: "Images are checked before they display in Court, Dispute Resolver and Escrow, and Dispute Resolver case pages refresh when you return to them."
+---
+
+## Updates
+
+### Images checked before they display
+
+[Kleros Court](/court/overview), the [Dispute Resolver](/developers/products/dispute-resolver/overview) and [Escrow](/products/escrow) now check user-supplied images before showing them, so one bad file can no longer stall a page. This covers images in case and court descriptions in Court, dispute questions, descriptions and evidence in the Dispute Resolver, and transaction descriptions, evidence and ENS avatars in Escrow.
+
+- Only PNG, JPEG, GIF and WebP images display inline. SVG images are never shown inline.
+- Images are limited to 8192 px per side, 50 megapixels, 1000 frames and 20 MB.
+- An image that fails the check shows "Image could not be shown" with a link to the file. Images hosted on other sites open only after a confirmation.
+
+### Verified attachment links in Escrow
+
+[Escrow](/products/escrow) links an attachment directly only when it points to a valid IPFS file on the Kleros gateway. Other https links open through the external-link warning, and any other value is shown as plain text after "Link could not be verified:".
+
+### Dispute Resolver case pages refresh on return
+
+When you come back to an open case tab in the [Dispute Resolver](/developers/products/dispute-resolver/overview), the page reloads if the dispute moved to a new period or its ruling was executed. The page waits while you have a transaction pending, an evidence draft or a typed funding amount, so nothing you entered is lost.
