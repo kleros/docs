@@ -1,44 +1,141 @@
 ---
 title: "KlerosGovernor"
-description: "Referencia de KlerosGovernor: contrato de gobernanza en la cadena que ejecuta las listas de transacciones aprobadas en Snapshot, con arbitraje de Kleros Court para las disputas."
+description: "Referencia de KlerosGovernor: contrato que ejecuta en la cadena las listas de transacciones aprobadas en Snapshot, con arbitraje de Kleros Court."
 ---
 
-
-
 KlerosGovernor ejecuta las decisiones de gobernanza tomadas mediante votación fuera de la cadena (Snapshot). Utiliza el arbitraje de Kleros para resolver las disputas cuando se envían varias listas de transacciones en competencia.
+
+Hay dos versiones. **V1** está en producción en la red principal de Ethereum y en Gnosis Chain. **V2** solo está desplegada en la red de pruebas Arbitrum Sepolia. Todo lo que sigue se aplica a ambas, salvo que se indique una versión. Para ver direcciones y ejemplos reales, consulta la [página de Governor para desarrolladores](/es/developers/products/governor/overview).
 
 ## Cómo funciona {#how-it-works}
 
 1. **Periodo de envío**: cualquiera puede enviar, con un depósito, una lista de transacciones para ejecutar
-2. **Periodo de aprobación**: si solo se envía una lista, se aprueba automáticamente. Si compiten varias listas, se crea una disputa en Kleros Court
-3. **Ejecución**: las transacciones de la lista aprobada se ejecutan en la cadena
+2. **Periodo de aprobación**: cualquiera puede llamar a `executeSubmissions()`. Si solo se envió una lista, se aprueba. Si compiten varias listas, se crea una disputa en Kleros Court
+3. **Ejecución**: cualquiera puede llamar a `executeTransactionList()` para ejecutar en la cadena la lista aprobada antes de que pase el `executionTimeout`
 
 ## Métodos clave {#key-methods}
 
-### `submitList(address[] _targets, uint256[] _values, bytes _data, uint256[] _dataLengths, string _description)` {#submitlistaddress-_targets-uint256-_values-bytes-_data-uint256-_datalengths-string-_description}
-Envía una lista de transacciones para su ejecución por la gobernanza.
+### `submitList(address[] _target, uint256[] _value, bytes _data, uint256[] _dataSize, string _description)` {#submitlistaddress-_target-uint256-_value-bytes-_data-uint256-_datasize-string-_description}
+Envía una lista de transacciones para su ejecución por la gobernanza. Es payable: envía al menos `submissionBaseDeposit` más el coste de arbitraje. Lo que sobre se devuelve. `_data` es el calldata de todas las transacciones unido, y `_dataSize` es la longitud de cada una en bytes. En V1, las transacciones deben ir en orden ascendente de `keccak256(abi.encodePacked(target, value, data))`; si no, la llamada se revierte. En V1 se acepta una lista vacía. Una lista que ya está en la misma sesión se rechaza, según su hash de lista. Ese hash empieza como 32 bytes a cero, y cada transacción lo actualiza en orden: `listHash = keccak256(abi.encodePacked(transactionHash, listHash))`.
 
-### `executeTransactionList(uint256 _listID, uint256 _cursor, uint256 _count)` {#executetransactionlistuint256-_listid-uint256-_cursor-uint256-_count}
-Ejecuta transacciones de una lista aprobada. Puede llamarse por partes para gestionar el gas.
+### `withdrawTransactionList(uint256 _submissionID, bytes32 _listHash)` {#withdrawtransactionlistuint256-_submissionid-bytes32-_listhash}
+Retira tu propia lista y recupera el depósito. Solo es posible en la primera mitad de `submissionTimeout`, contada desde `lastApprovalTime`, y dentro del `withdrawTimeout` posterior al envío. `_submissionID` es la posición de la lista en la sesión actual, empezando por 0. Lee `_listHash` en `submissions(listID)`. La última lista de la sesión pasa entonces a ocupar la posición de la retirada.
 
 ### `executeSubmissions()` {#executesubmissions}
-Activa el proceso de aprobación. Si hay una lista, la aprueba. Si hay varias, crea una disputa.
+Cierra el periodo de envío. Si no hay ninguna lista, abre una nueva sesión. Si hay una lista, la aprueba y devuelve el depósito. Si hay varias, crea una disputa. Se revierte mientras el periodo de envío está abierto o hay una disputa activa.
+
+### `executeTransactionList(uint256 _listID, uint256 _cursor, uint256 _count)` {#executetransactionlistuint256-_listid-uint256-_cursor-uint256-_count}
+Ejecuta transacciones de una lista aprobada, empezando por el índice `_cursor`. Puede llamarse por partes para gestionar el gas. Un `_count` de 0 llega hasta el final de la lista. Una transacción que falla se omite y la llamada tiene éxito igualmente, así que comprueba después `getTransactionInfo`. Las transacciones ya ejecutadas no se repiten.
+
+### `rule(uint256 _disputeID, uint256 _ruling)` {#ruleuint256-_disputeid-uint256-_ruling}
+La llama el árbitro para comunicar el fallo. El fallo `n` aprueba la lista en la posición `n - 1` de la sesión. El fallo 0 significa "Refuse to Arbitrate" y no aprueba nada. En V1, si exactamente una lista tiene sus tasas de apelación totalmente pagadas en la última ronda, se aprueba esa lista, sea cual sea el fallo.
+
+### `fundAppeal(uint256 _submissionID)` (solo V1) {#fundappealuint256-_submissionid-v1-only}
+Contribuye a las tasas de apelación de una lista de la sesión actual. La apelación se crea cuando dos listas están totalmente financiadas. En V2, el tribunal gestiona las apelaciones.
+
+### `withdrawFeesAndRewards(address _beneficiary, uint256 _session, uint256 _round, uint256 _submissionID)` (solo V1) {#withdrawfeesandrewardsaddress-_beneficiary-uint256-_session-uint256-_round-uint256-_submissionid-v1-only}
+Envía a quien contribuyó su parte de las tasas de apelación una vez resuelta la sesión. Cualquiera puede llamarla para cualquier contribuyente.
+
+### `submitEvidence(string _evidenceURI)` (solo V1, no en todos los despliegues) {#submitevidencestring-_evidenceuri-v1-only-not-on-every-deployment}
+Envía evidencias para la sesión actual. Está disponible en los gobernadores de Proof of Humanity, UBI y Fork DAO. El gobernador de Kleros DAO no la tiene. En V2, el tribunal gestiona las evidencias.
+
+## Métodos de lectura {#read-methods}
+
+| Método | Devuelve |
+|---|---|
+| `getCurrentSessionNumber()` | Número de la sesión actual |
+| `getSubmittedLists(uint256 _session)` | ID de las listas enviadas en una sesión |
+| `getNumberOfTransactions(uint256 _listID)` | Número de transacciones de una lista |
+| `getTransactionInfo(uint256 _listID, uint256 _transactionIndex)` | Destino, valor, datos y si la transacción se ejecutó |
+| `submissions(uint256 _listID)` (V1) | Quién la envió, depósito, hash de la lista, hora de envío, si se aprobó y hora de aprobación |
+| `sessions(uint256 _session)` (V1) | Fallo, ID de la disputa, suma de depósitos, estado (0 sin disputa, 1 disputa creada, 2 resuelta) y `durationOffset` |
+| `getSessionRoundsNumber(uint256 _session)` (V1) | Número de rondas de apelación de una sesión |
+| `getRoundInfo(uint256 _session, uint256 _round)` (V1) | Tasas de apelación pagadas por cada lista, si cada lista está totalmente financiada, recompensas de tasas y cantidad total pagada por las listas totalmente financiadas. Las rondas empiezan en 0, y las listas de valores siguen las posiciones de las listas |
+| `getContributions(uint256 _session, uint256 _round, address _contributor)` (V1) | Lo que una dirección aportó a cada lista en una ronda. Es 0 después de una retirada |
+| `arbitrator()`, `arbitratorExtraData()` | Contrato del tribunal, y los ajustes de tribunal y jurados que recibe |
+| `getExpendableFunds()` | Saldo disponible para ejecutar transacciones, sin contar depósitos ni tasas de apelación |
+| `lastApprovalTime()` | Hora de inicio de la sesión actual |
+| `getTotalSubmissionDeposit()` (solo V2) | Depósito total necesario para enviar una lista |
 
 ## Parámetros {#parameters}
 
 | Parámetro | Descripción |
 |---|---|
-| `submissionBaseDeposit` | Depósito base exigido por cada lista enviada |
-| `submissionTimeout` | Duración del periodo de envío |
-| `executionTimeout` | Plazo para ejecutar las transacciones aprobadas |
-| `withdrawTimeout` | Periodo de gracia para retirar los depósitos de ejecución |
+| `submissionBaseDeposit` | Depósito base exigido por cada lista enviada. Se le suma el coste de arbitraje |
+| `submissionTimeout` | Duración del periodo de envío, en segundos. Una vez enviada una lista, el periodo termina cuando pasa este tiempo desde la primera lista de la sesión |
+| `executionTimeout` | Plazo para ejecutar las transacciones aprobadas, en segundos |
+| `withdrawTimeout` | Tiempo tras el envío de una lista durante el que quien la envió puede retirarla, en segundos |
+| `sharedMultiplier`, `winnerMultiplier`, `loserMultiplier` (solo V1) | Cantidad adicional que se suma al coste de apelación, en puntos básicos |
 
 ## Eventos {#events}
 
-| Evento | Descripción |
-|---|---|
-| `SessionCreated` | Se inicia una nueva sesión de gobernanza |
-| `ListSubmitted` | Lista de transacciones enviada |
-| `Ruling` | Disputa resuelta, lista ganadora determinada |
+| Evento | Versión | Descripción |
+|---|---|---|
+| `ListSubmitted` | V1, V2 | Lista de transacciones enviada. Campos indexados: ID de la lista, quién la envió y sesión |
+| `Dispute` | V1 | Disputa creada para una sesión con varias listas |
+| `DisputeRequest` | V2 | Disputa creada para una sesión con varias listas |
+| `Ruling` | V1, V2 | Disputa resuelta, lista ganadora determinada |
+| `MetaEvidence` | V1 | Metadatos de la disputa definidos o actualizados |
+| `Evidence` | V1 | Evidencia enviada, en los gobernadores que lo permiten |
 
-[Ver el código fuente](https://github.com/kleros/governor-v2)
+No se emite ningún evento cuando empieza una sesión, cuando se aprueba una lista única ni cuando se ejecuta una lista. En esos casos, lee el estado del contrato.
+
+## ABI de V1 {#v1-abi}
+
+```ts
+import { parseAbi } from "viem";
+
+export const governorAbi = parseAbi([
+  // KlerosGovernor V1
+  "function getCurrentSessionNumber() view returns (uint256)",
+  "function getNumberOfCreatedLists() view returns (uint256)",
+  "function lastApprovalTime() view returns (uint256)",
+  "function submissionTimeout() view returns (uint256)",
+  "function executionTimeout() view returns (uint256)",
+  "function withdrawTimeout() view returns (uint256)",
+  "function submissionBaseDeposit() view returns (uint256)",
+  "function winnerMultiplier() view returns (uint256)",
+  "function loserMultiplier() view returns (uint256)",
+  "function sharedMultiplier() view returns (uint256)",
+  "function arbitrator() view returns (address)",
+  "function arbitratorExtraData() view returns (bytes)",
+  "function getExpendableFunds() view returns (uint256)",
+  "function sessions(uint256 session) view returns (uint256 ruling, uint256 disputeID, uint256 sumDeposit, uint8 status, uint256 durationOffset)",
+  "function submissions(uint256 listID) view returns (address submitter, uint256 deposit, bytes32 listHash, uint256 submissionTime, bool approved, uint256 approvalTime)",
+  "function getSubmittedLists(uint256 session) view returns (uint256[] listIDs)",
+  "function getNumberOfTransactions(uint256 listID) view returns (uint256)",
+  "function getTransactionInfo(uint256 listID, uint256 transactionIndex) view returns (address target, uint256 value, bytes data, bool executed)",
+  "function getSessionRoundsNumber(uint256 session) view returns (uint256)",
+  "function getRoundInfo(uint256 session, uint256 round) view returns (uint256[] paidFees, bool[] hasPaid, uint256 feeRewards, uint256 successfullyPaid)",
+  "function getContributions(uint256 session, uint256 round, address contributor) view returns (uint256[] contributions)",
+  "function submitList(address[] target, uint256[] value, bytes data, uint256[] dataSize, string description) payable",
+  "function withdrawTransactionList(uint256 submissionID, bytes32 listHash)",
+  "function executeSubmissions()",
+  "function executeTransactionList(uint256 listID, uint256 cursor, uint256 count)",
+  "function fundAppeal(uint256 submissionID) payable",
+  "function withdrawFeesAndRewards(address beneficiary, uint256 session, uint256 round, uint256 submissionID)",
+  "event ListSubmitted(uint256 indexed listID, address indexed submitter, uint256 indexed session, string description)",
+  "event Dispute(address indexed arbitrator, uint256 indexed disputeID, uint256 metaEvidenceID, uint256 evidenceGroupID)",
+  "event Ruling(address indexed arbitrator, uint256 indexed disputeID, uint256 ruling)",
+  "event MetaEvidence(uint256 indexed metaEvidenceID, string evidence)",
+  // Proof of Humanity, UBI, and Fork DAO governors only
+  "function submitEvidence(string evidenceURI)",
+  "event Evidence(address indexed arbitrator, uint256 indexed evidenceGroupID, address indexed party, string evidence)",
+  // KlerosLiquid and xKlerosLiquid
+  "function arbitrationCost(bytes extraData) view returns (uint256)",
+  "function appealCost(uint256 disputeID, bytes extraData) view returns (uint256)",
+  "function appealPeriod(uint256 disputeID) view returns (uint256 start, uint256 end)",
+  "function disputeStatus(uint256 disputeID) view returns (uint8)",
+  "function currentRuling(uint256 disputeID) view returns (uint256)",
+  "function executeGovernorProposal(address destination, uint256 amount, bytes data)",
+  "function passPeriod(uint256 disputeID)",
+  "function executeRuling(uint256 disputeID)",
+]);
+```
+
+## Código fuente {#source}
+
+- V1: [gobernador de Kleros DAO, código verificado](https://repo.sourcify.dev/1/0xe5bcEa6F87aAEe4a81f64dfDB4d30d400e0e5cf4) (Solidity 0.4.26)
+- V1 con `submitEvidence`: [gobernador de Proof of Humanity, código verificado](https://repo.sourcify.dev/1/0x327a29fcE0a6490E4236240Be176dAA282EcCfdF)
+- ABI de V1: [`governor.json`](https://github.com/kleros/governor-snapshot/blob/master/src/constants/abis/governor.json)
+- V2: [github.com/kleros/governor-v2](https://github.com/kleros/governor-v2)

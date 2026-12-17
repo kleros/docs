@@ -923,6 +923,15 @@
       "source": "/changelog/2026-05-18",
       "destination": "changelog/2026-05-19",
       "permanent": true
+    },
+    {
+      "source": "/kleros-faq",
+      "destination": "/welcome/faq"
     }
-  ]
+  ],
+  "api": {
+    "playground": {
+      "display": "interactive"
+    }
+  }
 }

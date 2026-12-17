@@ -7,30 +7,29 @@ description: "Kleros Governor lets DAOs execute Snapshot votes on-chain with opt
 
 <img src="/images/governor-hero.png" alt="Kleros Governor Interface" />
 
-**Kleros Governor** enables DAOs and on-chain organizations to execute governance decisions with a built-in dispute resolution backstop. It uses an optimistic execution model: anyone can submit a list of transactions to be executed, and if no one challenges it, the transactions go through. If multiple competing lists are submitted, Kleros Court resolves the conflict.
+**Kleros Governor** enables DAOs and on-chain organizations to execute governance decisions with a built-in dispute resolution backstop. It uses an optimistic execution model: anyone can submit a list of transactions with a deposit. If no competing list is submitted, the list is approved and anyone can execute it. If competing lists are submitted, Kleros Court decides which one is approved.
 
-Governor is the mechanism Kleros itself uses to manage protocol parameters, court configurations, and contract upgrades.
+Kleros uses Governor to update the parameters of its V1 court contract on Ethereum, create courts, and set court policies.
 
 ---
 
 ## V1 - Production Protocol
 
-Governor V1 runs on Ethereum Mainnet. It was deployed as part of the transition to fully decentralized governance using Snapshot voting and on-chain execution (see [KIP-30](https://forum.kleros.io/t/kip-30-migrate-governance-to-snapshot/469)). It uses the same optimistic execution model as V2, with a simpler implementation:
+Governor V1 is the version in production at [governor.kleros.io](https://governor.kleros.io). It runs on Ethereum Mainnet for Kleros DAO, Proof of Humanity, and UBI, and on Gnosis Chain for Fork DAO. See [Deployment Addresses V1](/reference/contracts/deployment-addresses-v1) for the contracts.
 
-
+It was deployed as part of the transition to fully decentralized governance using Snapshot voting and on-chain execution (see [KIP-30](https://forum.kleros.io/t/kip-30-migrate-governance-to-snapshot/469)):
 
 1. A governance vote passes on Snapshot
 2. Anyone submits a transaction list to Governor implementing the approved changes
 3. During the submission period, others can submit competing lists
-4. If only one list is submitted, it executes automatically
-5. If multiple lists are submitted, a Kleros Court dispute determines the correct one
-6. After resolution, the winning list's transactions are executed on-chain
+4. When the period ends, anyone can close the session. A single list is approved. Two or more lists create a Kleros Court dispute, and the ruling decides which list is approved
+5. Anyone can execute the approved list on-chain within the execution period
 
 ---
 
 ## V2 - Next-Gen Upgrade
 
-Governor V2 runs on Arbitrum and keeps the same optimistic execution model. The sections below describe the V2 implementation.
+Governor V2 is built for Arbitrum and keeps the same optimistic execution model. It is deployed on the Arbitrum Sepolia testnet only. For what changes from V1, see the [Governor developer page](/developers/products/governor/overview#governor-v2).
 
 ---
 
@@ -38,7 +37,7 @@ Governor V2 runs on Arbitrum and keeps the same optimistic execution model. The 
 
 <CardGroup cols={3}>
   <Card title="Optimistic Execution" icon="forward">
-    Transactions execute automatically if unchallenged during the submission period
+    A list that nobody contests is approved without a court case, and anyone can execute it
   </Card>
   <Card title="Dispute Resolution" icon="gavel">
     Competing transaction lists are settled by Kleros Court jurors
@@ -56,29 +55,29 @@ Governor operates in sessions. Each session follows this flow:
 
 <Steps>
   <Step title="Submission Period">
-    Anyone can submit a list of transactions they want the Governor to execute. Each submission requires a deposit and must be submitted within the first half of the submission window (withdrawals are only possible during this first half as well).
+    Anyone can submit a list of transactions they want the Governor to execute. Each submission requires a deposit. Once the first list of a session is submitted, competing lists are accepted for a fixed time: 7.25 days on the V1 governors in production.
   </Step>
   <Step title="Approval / Dispute">
-    When the submission period ends, one of three things happens:
+    When the submission period ends, anyone can close the session. One of three things happens:
 
     - **Zero submissions:** The session closes and a new one begins.
-    - **One submission:** The transaction list is approved and executed. The submitter's deposit is returned.
-    - **Multiple submissions:** A dispute is created in Kleros Court. Jurors decide which list should be executed. The number of choices equals the number of submitted lists.
+    - **One submission:** The transaction list is approved for execution. The submitter's deposit is returned.
+    - **Multiple submissions:** A dispute is created in Kleros Court, paid from the deposits. Jurors decide which list should be approved, or refuse to arbitrate. The winning submitter receives all deposits of the session minus the arbitration fee, and the other submitters lose theirs. If the final ruling is "Refuse to Arbitrate", no list is approved and the deposits stay in the contract.
   </Step>
   <Step title="Execution">
-    The approved transaction list is executed on-chain. Transactions in the list are processed sequentially.
+    Approval does not run the transactions. Anyone can execute the approved list within the execution period, which is 7 days on the V1 governors in production. After that the approval expires. Transactions are processed in the order stored in the list, and one that fails is skipped without stopping the others.
   </Step>
 </Steps>
 
 ### Withdrawing a Submission
 
-Submitters can withdraw their transaction list during the first half of the submission period, provided it is within the `withdrawTimeout` after submission. This returns their deposit and removes the list from consideration.
+Submitters can withdraw their transaction list and get their deposit back while both conditions hold: the session is in the first half of its submission period, counted from the start of the session, and the `withdrawTimeout` after their submission has not passed. That timeout is 1 hour on the V1 governors in production.
 
 ---
 
 ## Use Cases
 
-**Protocol Governance**: Kleros uses Governor to manage its own contract parameters: updating court configurations, whitelisting fee tokens, adjusting staking parameters, and upgrading contracts.
+**Protocol Governance**: Kleros uses Governor for its V1 courts on Ethereum: updating court parameters, creating courts, and setting court policies.
 
 **DAO Execution**: Any DAO can use Governor to execute treasury operations, parameter changes, or contract calls with a dispute resolution safety net.
 
@@ -92,7 +91,7 @@ Submitters can withdraw their transaction list during the first half of the subm
 |-------------|----------------|
 | Proposals voted on before execution | Transactions submitted optimistically and challenged only if contested |
 | Fixed voter set (token holders, multi-sig signers) | Anyone can submit; Kleros jurors resolve disputes |
-| Often slow (multi-day voting periods) | Fast when uncontested; dispute resolution adds time only if needed |
+| A voting period for each proposal | A fixed submission period; dispute resolution adds time only if lists compete |
 | Requires quorum | No quorum needed for single submissions |
 
 ---
@@ -103,7 +102,13 @@ Submitters can withdraw their transaction list during the first half of the subm
   <Card title="Use Governor" icon="arrow-right" href="https://governor.kleros.io">
     Open the Governor application
   </Card>
+  <Card title="Build with Governor" icon="code" href="/developers/products/governor/overview">
+    Contracts, parameters, encoding a list, and worked examples
+  </Card>
   <Card title="Governance Overview" icon="landmark" href="/governance/overview">
     Learn about Kleros governance and KIPs
+  </Card>
+  <Card title="KlerosGovernor Reference" icon="file-contract" href="/reference/contracts/kleros-governor">
+    Methods, parameters, and events
   </Card>
 </CardGroup>
