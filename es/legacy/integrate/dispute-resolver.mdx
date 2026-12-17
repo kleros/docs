@@ -31,7 +31,7 @@ Kleros Dispute Resolver permite a los usuarios crear disputas en el protocolo Kl
 - Establece el tipo de pregunta: selección única, selección múltiple, número no negativo o fecha
 - Define las opciones de fallo
 - Añade la información de las partes (alias y direcciones)
-- Sube la documentación de apoyo (hasta 4 MB)
+- Sube la documentación de apoyo
 - Revisa el coste del arbitraje antes de enviar
 
 ### Disputas en curso {#ongoing-disputes}
@@ -74,8 +74,12 @@ Explora las disputas activas filtradas por fase: presentación de evidencias, co
 
 1. Abre una disputa que esté en la fase de apelación
 2. Elige qué opción de fallo quieres apoyar
-3. Consulta el progreso de la financiación y el rendimiento potencial
+3. Consulta el progreso de la financiación y cuándo se cierra
 4. Introduce el importe de tu contribución y confirma
+
+<Warning>
+  Los contratos de apelación pagan los reembolsos y las recompensas con una transferencia de bajo gas. Algunas cuentas actualizadas mediante EIP-7702 a código de billetera inteligente no pueden recibirla, y esos fondos se quedan en el contrato. Para esas cuentas, Dispute Resolver muestra una advertencia encima de las tarjetas de financiación y en el panel Withdraw. Financia las apelaciones desde una cuenta normal, o vuelve a convertir tu cuenta en una cuenta normal antes de retirar.
+</Warning>
 
 Cuando se apela, ambas partes deben aportar fondos. Si solo una parte está totalmente financiada, esa parte gana por defecto. Si ambas lo están, el caso pasa a una nueva ronda con más jurados.
 
