@@ -10,7 +10,7 @@ description: "Kleros Curate permite a cualquiera crear listas y registros de tok
 # Curate {#curate}
 
 <Warning>
-**Classic Curate está en proceso de retirada.** Los contratos de Classic Curate siguen desplegados y sin cambios, por lo que las listas Classic existentes siguen funcionando: todavía se pueden enviar, impugnar y consultar elementos. Kleros no lanzará nuevos registros en Classic Curate, y se está desactivando la creación de listas Classic desde los frontends de Kleros. **Light Curate y Stake Curate no se ven afectados** y siguen siendo totalmente compatibles; las nuevas listas, incluidos los registros Kleros Verified que aparecen en la página de inicio de la [aplicación Curate](https://curate.kleros.io), se crean en Light Curate.
+**Classic Curate está retirado en la aplicación Curate.** Ya no puedes explorar listas Classic, enviar elementos a ellas ni crearlas en la [aplicación Curate](https://curate.kleros.io). La dirección de una lista Classic abre ahora una página **Classic lists are retired** que enlaza al contrato en el explorador de bloques. Los contratos de Classic Curate siguen desplegados en la cadena, con sus entradas y su historial. **Light Curate y Stake Curate no se ven afectados.** La aplicación Curate llama a las listas de Light Curate **Standard lists**, y solo las listas Standard y Stake pueden ser Kleros Verified.
 </Warning>
 
 **Curate** es una aplicación descentralizada para crear y mantener registros curados por la comunidad. Cualquiera puede enviar elementos a una lista y cualquiera puede impugnar los envíos incorrectos o maliciosos, con disputas que resuelve Kleros Court.
@@ -25,8 +25,8 @@ Curate impulsa infraestructura crítica en toda la Web3: listas de tokens que la
 
 Curate es una familia de tres variantes. Las tres utilizan Kleros Court V1 para resolver disputas.
 
-- **Classic Curate** (V1): un Token-Curated Registry (TCR) completo que admite esquemas complejos. Ideal para registros de alto valor con campos personalizados. Migrado a Gnosis Chain.
-- **Light Curate** (V1): un TCR simplificado, diseñado para un mayor volumen y menores costes de gas. En Gnosis Chain.
+- **Classic Curate** (V1): un Token-Curated Registry (TCR) completo que admite esquemas complejos. Retirado en la aplicación Curate: sus contratos siguen en la cadena, pero ya no puedes explorar listas Classic, enviar elementos a ellas ni crearlas allí.
+- **Light Curate** (V1): un TCR simplificado, diseñado para un mayor volumen y menores costes de gas. En Gnosis Chain. La aplicación Curate las llama **Standard lists**.
 - **Stake Curate** (infraestructura V1): verificación continua con depósitos permanentes, en Gnosis Chain. Desplegado a mediados de agosto de 2025; primera implementación con DAMM Capital (septiembre de 2025). Consulta [Stake Curate](/es/products/stake-curate).
 
 
@@ -150,17 +150,17 @@ Curate ofrece tres variantes en las dos versiones del protocolo:
 
 | Variante | Versión | Ideal para | Costes de gas | Flexibilidad |
 |---------|---------|----------|-----------|-------------|
-| **Classic Curate** (completo) | V1 | Registros de alto valor con esquemas complejos | Más altos | Máxima |
-| **Light Curate** | V1 | Registros sencillos, mayor volumen | Más bajos | Esquemas estándar |
+| **Classic Curate** (completo) | V1 | Retirado en la aplicación Curate; los contratos siguen en la cadena | Más altos | Máxima |
+| **Light Curate** (Standard lists en la aplicación Curate) | V1 | Registros sencillos, mayor volumen | Más bajos | Esquemas estándar |
 | **Stake Curate** | Infraestructura V1 | Verificación continua con depósitos permanentes | - | Consulta [Stake Curate](/es/products/stake-curate) |
 
-Entre las variantes V1, la mayoría de los registros utilizan **Light Curate** por su eficiencia en costes. Classic Curate se utiliza cuando necesitas campos personalizados o criterios de aceptación complejos.
+Las nuevas listas de la aplicación Curate son listas Standard (Light Curate) o Stake. La mayoría de los registros utilizan **Light Curate** por su eficiencia en costes.
 
 ---
 
 ## Estado actual {#current-status}
 
-**Retirada de Classic Curate:** solo Classic Curate está en proceso de retirada. Sus contratos siguen desplegados y las listas Classic existentes siguen funcionando, pero Kleros no lanzará nuevos registros Classic y la creación de listas Classic se está eliminando de los frontends de Kleros. Light Curate y Stake Curate no se ven afectados. Los registros Kleros Verified de la página de inicio de Curate pasaron a Light Curate en agosto de 2026, y las nuevas listas se crean en Light Curate.
+**Retirada de Classic Curate:** Classic Curate está retirado en la aplicación Curate. Las páginas de listas, entradas y envíos Classic muestran ahora una página **Classic lists are retired** que enlaza al contrato en el explorador de bloques, y los contratos, con sus entradas y su historial, siguen en la cadena. Light Curate y Stake Curate no se ven afectados. Las listas de listas de Kleros, que otorgan la insignia Kleros Verified, pasaron a Light Curate en agosto de 2026, y solo las listas Standard (Light Curate) y Stake cuentan como Kleros Verified. El 17 de noviembre de 2026, Kleros sustituyó su lista de listas de Gnosis Chain por una nueva en `0x5f688a4bac5e2787ef1d9de325831e537ee4cffa`, con la misma configuración. La anterior lista de listas de Gnosis (`0x2418d887d0d0fe03b793a6af4321fa488226a0b5`) sigue funcionando en la cadena, pero ya no otorga Kleros Verified. Kleros registró en la nueva las listas Standard y Stake que estaban verificadas en la anterior, por lo que su estado no cambió.
 
 Tras la **KIP-87**, un **Curation Court con votación oculta** específico entró en funcionamiento en Gnosis Chain a mediados de 2026. La votación oculta divide la votación de los jurados en fases de commit y reveal para que no puedan ver los votos de los demás antes de decidir, lo que reduce el efecto rebaño en las disputas de curación. Los registros de Scout migraron a este tribunal el **13 de julio de 2026**. El desarrollo de Curate V2 también adaptó su consulta de evidencias a la migración del esquema de kleros-core.
 
