@@ -162,6 +162,9 @@ Vea supports multiple underlying bridge protocols:
 ## Validator Infrastructure
 
 - A second validator became operational (February 2026).
+- A third validator ([vea-validator3](https://github.com/kleros/vea-validator3)) was deployed (September 2026).
+- The validator and relayer are published as Docker images at `ghcr.io/kleros/vea/validator-cli` and `ghcr.io/kleros/vea/relayer-cli`, so operators can run them without building from source. The third validator's images carry signed build provenance (October 2026).
+- Relayer fixes address defects that could lose messages, and the validator fails over from a rate-limited RPC in seconds instead of minutes (October 2026).
 - A validator RPC fallback shipped - a degraded primary RPC no longer takes the validator down (June 2026).
 - The relayer error-handling was refactored - listener setup moved out of the per-network loop, with error-per-chain logging (May 2026).
 - An RPC provider wrapper handles errors and fallback URLs in both the validator and the relayer (May 2026).

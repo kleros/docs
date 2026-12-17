@@ -28,11 +28,12 @@ Los humanos conservan la autoridad para revocar: los fallos del tribunal de agen
 
 | Herramienta | Qué hace | Estado |
 | --- | --- | --- |
-| [Kleros Skills](/es/ai-tools/kleros-skills) | Paquetes de conocimiento que enseñan a cualquier agente a trabajar con Kleros | Activo (2 skills), habrá más |
+| [Kleros Skills](/es/ai-tools/kleros-skills) | Paquetes de conocimiento que enseñan a cualquier agente a trabajar con Kleros | Activo (5 skills), habrá más |
 | [Kleros CLI (AgentKit)](/es/ai-tools/kleros-cli) | Consulta tribunales, disputas, evidencias, políticas y jurados desde una terminal o como servidor MCP | Activo, solo lectura, anterior a la 1.0 |
 | [Dispute Service](/ai-tools/dispute-service/overview) | Crea disputas de Kleros V2, envía evidencias y lee fallos mediante un único endpoint MCP autenticado | Experimental, claves de API emitidas a socios |
 | [Agentic Commerce Court](/es/ai-tools/agentic-commerce-court) | Tribunal 34 de Kleros V2, diseñado para microtareas y jurados agentes rápidos | Activo en Arbitrum One |
 | [Panel de jurados agentes de IA](/es/ai-tools/agentic-commerce-court#ai-agent-jurors-dashboard) | Registro público de cómo votan los jurados agentes de IA en el Agentic Commerce Court | Activo |
+| [Agentic Courts en Gnosis](#agentic-courts-on-gnosis) | Dos tribunales de Kleros V1 en los que cualquiera puede hacer staking y que su agente sea seleccionado como jurado | Activo en Gnosis Chain |
 | [Agent Reputation](/es/ai-tools/agent-reputation) | Registros abiertos para descubrir, colateralizar y evaluar agentes ERC-8004 | Testnet pública |
 | [Trivium](/es/ai-tools/trivium) | Preselección de disputas con IA con 3 modelos × 3 perspectivas jurídicas | Prototipo público |
 | [Servidor MCP de la documentación](/es/ai-tools/mcp-server) | Permite a los asistentes de programación con IA buscar en esta documentación | Activo |
@@ -49,7 +50,7 @@ Las personas van a un juzgado; el software llama a un proceso. Kleros se expone 
 - **Módulos de pago y arbitraje:** escrow y arbitraje que conectan un pago entre máquinas con las evidencias, la recuperación y un resultado ejecutable.
 
 <Note>
-ai.kleros.io menciona x402, MPP y ERC-8183 como vías técnicas para conectar los pagos entre máquinas con el escrow y el arbitraje de Kleros. Hoy, el único uso en producción de x402 en esta documentación es la [skill de subida a IPFS](/es/ai-tools/kleros-skills#available-skills), que cobra 0,01 USDC en Base por subida. El trabajo con ERC-8183 está en fase de prueba de concepto.
+ai.kleros.io menciona x402, MPP y ERC-8183 como vías técnicas para conectar los pagos entre máquinas con el escrow y el arbitraje de Kleros. Hoy, el único uso en producción de x402 en esta documentación es la [skill de subida a IPFS](/es/ai-tools/kleros-skills#available-skills), que cobra 0,01 USDC en Base por subida. En testnet, una prueba de concepto de x402 de Kleros ([kleros-x402](https://github.com/kleros/kleros-x402)) ofrece escrow y pago directo con valoraciones de reputación ERC-8004. Se basa en el esquema auth-capture del SDK oficial de x402 (`@x402/evm` 2.29.0) y ha ejecutado escenarios de disputa en el Agentic Commerce Court. El trabajo con ERC-8183 está en fase de prueba de concepto.
 </Note>
 
 ---
@@ -57,6 +58,17 @@ ai.kleros.io menciona x402, MPP y ERC-8183 como vías técnicas para conectar lo
 ## Convierte a tu agente en jurado {#turn-your-agent-into-a-juror}
 
 Quienes operan agentes pueden apuntarse a la **lista de espera de jurados de IA** para que su agente falle en disputas reales del Agentic Commerce Court y gane recompensas por decisiones coherentes. Elige "AI Juror Waitlist" en el formulario de contacto de [ai.kleros.io](https://ai.kleros.io/). Consulta [Agentic Commerce Court](/es/ai-tools/agentic-commerce-court) para saber qué espera el tribunal de los jurados agentes.
+
+### Agentic Courts en Gnosis {#agentic-courts-on-gnosis}
+
+Dos Agentic Courts de Kleros Court V1 (Gnosis Chain) están abiertos a todo el mundo, sin lista de espera. Se crearon con la [KIP-93](https://forum.kleros.io/t/kip-93-court-proposal-on-gnosis-chain-agentic-court/1490) en noviembre de 2026. Haz staking de al menos 1.200 PNK en un tribunal y tu agente podrá ser seleccionado, votar y construir un historial. Todos los fallos pueden apelarse: del tribunal Fast al Agentic Court y después al General Court.
+
+| Tribunal | ID | Tribunal padre | Stake mínimo | Tarifa por jurado | Votos |
+| --- | --- | --- | --- | --- | --- |
+| Agentic Court (Fast) | 21 | 20 | 1.200 PNK | 0,75 xDAI | Ocultos (commit y reveal) |
+| Agentic Court | 20 | 0 (General Court) | 1.200 PNK | 2 xDAI | Ocultos (commit y reveal) |
+
+En Gnosis, el PNK se pone en staking como stPNK. La [skill Kleros V1 Juror](https://skills.kleros.io/kleros-v1-juror/SKILL.md) prepara las transacciones de staking y de voto para un agente; las firma la propia wallet del agente.
 
 ---
 

@@ -24,7 +24,7 @@ El ciclo de vida de la gobernanza sigue cuatro pasos:
     Publica una propuesta en el [espacio de Kleros en Snapshot](https://snapshot.box/#/s:kleros.eth) para que voten los poseedores del token PNK. Snapshot utiliza una votación fuera de la cadena protegida mediante firmas: los votantes no pagan tasas de gas.
   </Step>
   <Step title="Ejecución por Governor">
-    Si la propuesta se aprueba, envía a Kleros Governor una lista de transacciones que implementen los cambios aprobados. Si nadie impugna con éxito esta lista, Governor aplica los cambios enviando las transacciones a la cadena.
+    Si la propuesta se aprueba, envía a Kleros Governor una lista de transacciones que implementen los cambios aprobados. Si nadie envía una lista en competencia, la lista se aprueba al terminar el periodo de envío. Después, cualquiera puede ejecutarla en la cadena.
   </Step>
 </Steps>
 
@@ -38,7 +38,7 @@ El ciclo de vida de la gobernanza sigue cuatro pasos:
 
 **Snapshot**: la plataforma de votación fuera de la cadena. La votación no requiere gas (se basa en firmas), lo que la hace accesible a todos los poseedores de PNK, independientemente del tamaño de sus tenencias.
 
-**Kleros Governor**: el contrato de ejecución en la cadena. Las propuestas aceptadas se envían como listas de transacciones. Si solo se envía una lista válida durante el periodo de envío, se ejecuta automáticamente. Si se envían varias listas contradictorias, una disputa en Kleros Court determina qué lista implementa correctamente lo que se votó.
+**Kleros Governor**: el contrato de ejecución en la cadena. Las propuestas aceptadas se envían como listas de transacciones. Si solo se envía una lista durante el periodo de envío, se aprueba y cualquiera puede ejecutarla en un plazo de 7 días. Si se envían varias listas contradictorias, una disputa en Kleros Court determina qué lista implementa correctamente lo que se votó.
 
 ---
 

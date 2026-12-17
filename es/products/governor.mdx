@@ -7,30 +7,29 @@ description: "Kleros Governor permite a las DAO ejecutar votaciones de Snapshot 
 
 <img src="/images/governor-hero.png" alt="Interfaz de Kleros Governor" />
 
-**Kleros Governor** permite a las DAO y a las organizaciones en la cadena ejecutar decisiones de gobernanza con un respaldo de resolución de disputas integrado. Utiliza un modelo de ejecución optimista: cualquiera puede enviar una lista de transacciones para ejecutar y, si nadie la impugna, las transacciones se ejecutan. Si se envían varias listas en competencia, Kleros Court resuelve el conflicto.
+**Kleros Governor** permite a las DAO y a las organizaciones en la cadena ejecutar decisiones de gobernanza con un respaldo de resolución de disputas integrado. Utiliza un modelo de ejecución optimista: cualquiera puede enviar una lista de transacciones con un depósito. Si no se envía ninguna lista en competencia, la lista se aprueba y cualquiera puede ejecutarla. Si se envían listas en competencia, Kleros Court decide cuál se aprueba.
 
-Governor es el mecanismo que utiliza la propia Kleros para gestionar los parámetros del protocolo, las configuraciones de los tribunales y las actualizaciones de los contratos.
+Kleros utiliza Governor para actualizar los parámetros de su contrato del tribunal V1 en Ethereum, crear tribunales y definir sus políticas.
 
 ---
 
 ## V1: protocolo en producción {#v1-production-protocol}
 
-Governor V1 funciona en la red principal de Ethereum. Se desplegó como parte de la transición a una gobernanza totalmente descentralizada con votación en Snapshot y ejecución en la cadena (consulta [KIP-30](https://forum.kleros.io/t/kip-30-migrate-governance-to-snapshot/469)). Utiliza el mismo modelo de ejecución optimista que V2, con una implementación más sencilla:
+Governor V1 es la versión en producción en [governor.kleros.io](https://governor.kleros.io). Funciona en la red principal de Ethereum para Kleros DAO, Proof of Humanity y UBI, y en Gnosis Chain para Fork DAO. Consulta los contratos en [Direcciones de despliegue V1](/es/reference/contracts/deployment-addresses-v1).
 
-
+Se desplegó como parte de la transición a una gobernanza totalmente descentralizada con votación en Snapshot y ejecución en la cadena (consulta [KIP-30](https://forum.kleros.io/t/kip-30-migrate-governance-to-snapshot/469)):
 
 1. Una votación de gobernanza se aprueba en Snapshot
 2. Cualquiera envía a Governor una lista de transacciones que implementa los cambios aprobados
 3. Durante el periodo de envío, otras personas pueden enviar listas en competencia
-4. Si solo se envía una lista, se ejecuta automáticamente
-5. Si se envían varias listas, una disputa en Kleros Court determina cuál es la correcta
-6. Tras la resolución, las transacciones de la lista ganadora se ejecutan en la cadena
+4. Cuando termina el periodo, cualquiera puede cerrar la sesión. Si hay una sola lista, se aprueba. Si hay dos o más, se crea una disputa en Kleros Court y el fallo decide qué lista se aprueba
+5. Cualquiera puede ejecutar en la cadena la lista aprobada dentro del periodo de ejecución
 
 ---
 
 ## V2: actualización de nueva generación {#v2-next-gen-upgrade}
 
-Governor V2 funciona en Arbitrum y mantiene el mismo modelo de ejecución optimista. Las secciones siguientes describen la implementación de V2.
+Governor V2 está diseñado para Arbitrum y mantiene el mismo modelo de ejecución optimista. Solo está desplegado en la red de pruebas Arbitrum Sepolia. Para ver qué cambia respecto a V1, consulta la [página de Governor para desarrolladores](/es/developers/products/governor/overview#governor-v2).
 
 ---
 
@@ -38,7 +37,7 @@ Governor V2 funciona en Arbitrum y mantiene el mismo modelo de ejecución optimi
 
 <CardGroup cols={3}>
   <Card title="Ejecución optimista" icon="forward">
-    Las transacciones se ejecutan automáticamente si nadie las impugna durante el periodo de envío
+    Una lista que nadie disputa se aprueba sin pasar por el tribunal, y cualquiera puede ejecutarla
   </Card>
   <Card title="Resolución de disputas" icon="gavel">
     Los jurados de Kleros Court resuelven las listas de transacciones en competencia
@@ -56,29 +55,29 @@ Governor funciona por sesiones. Cada sesión sigue este flujo:
 
 <Steps>
   <Step title="Periodo de envío">
-    Cualquiera puede enviar una lista de transacciones que quiere que Governor ejecute. Cada envío requiere un depósito y debe realizarse dentro de la primera mitad del plazo de envío (las retiradas también solo son posibles durante esta primera mitad).
+    Cualquiera puede enviar una lista de transacciones que quiere que Governor ejecute. Cada envío requiere un depósito. Una vez enviada la primera lista de una sesión, se aceptan listas en competencia durante un tiempo fijo: 7,25 días en los gobernadores V1 en producción.
   </Step>
   <Step title="Aprobación / disputa">
-    Cuando termina el periodo de envío, ocurre una de estas tres cosas:
+    Cuando termina el periodo de envío, cualquiera puede cerrar la sesión. Ocurre una de estas tres cosas:
 
     - **Ningún envío:** la sesión se cierra y comienza una nueva.
-    - **Un envío:** la lista de transacciones se aprueba y se ejecuta. Se devuelve el depósito de quien la envió.
-    - **Varios envíos:** se crea una disputa en Kleros Court. Los jurados deciden qué lista debe ejecutarse. El número de opciones es igual al número de listas enviadas.
+    - **Un envío:** la lista de transacciones queda aprobada para su ejecución. Se devuelve el depósito de quien la envió.
+    - **Varios envíos:** se crea una disputa en Kleros Court, que se paga con los depósitos. Los jurados deciden qué lista debe aprobarse, o se niegan a arbitrar. Quien envió la lista ganadora recibe todos los depósitos de la sesión menos la tasa de arbitraje, y los demás pierden el suyo. Si el fallo final es "Refuse to Arbitrate", no se aprueba ninguna lista y los depósitos se quedan en el contrato.
   </Step>
   <Step title="Ejecución">
-    La lista de transacciones aprobada se ejecuta en la cadena. Las transacciones de la lista se procesan de forma secuencial.
+    La aprobación no ejecuta las transacciones. Cualquiera puede ejecutar la lista aprobada dentro del periodo de ejecución, que es de 7 días en los gobernadores V1 en producción. Después, la aprobación caduca. Las transacciones se procesan en el orden guardado en la lista, y si una falla se omite sin detener las demás.
   </Step>
 </Steps>
 
 ### Retirar un envío {#withdrawing-a-submission}
 
-Quienes envían pueden retirar su lista de transacciones durante la primera mitad del periodo de envío, siempre que sea dentro del `withdrawTimeout` posterior al envío. Así recuperan su depósito y la lista deja de tenerse en cuenta.
+Quienes envían pueden retirar su lista de transacciones y recuperar su depósito mientras se cumplan dos condiciones: la sesión está en la primera mitad de su periodo de envío, contada desde el inicio de la sesión, y no ha pasado el `withdrawTimeout` desde el envío. Ese plazo es de 1 hora en los gobernadores V1 en producción.
 
 ---
 
 ## Casos de uso {#use-cases}
 
-**Gobernanza del protocolo**: Kleros utiliza Governor para gestionar los parámetros de sus propios contratos: actualizar las configuraciones de los tribunales, incluir tokens de pago de tasas en la lista blanca, ajustar los parámetros de staking y actualizar contratos.
+**Gobernanza del protocolo**: Kleros utiliza Governor para sus tribunales V1 en Ethereum: actualizar sus parámetros, crear tribunales y definir sus políticas.
 
 **Ejecución de DAO**: cualquier DAO puede usar Governor para ejecutar operaciones de tesorería, cambios de parámetros o llamadas a contratos con una red de seguridad de resolución de disputas.
 
@@ -92,7 +91,7 @@ Quienes envían pueden retirar su lista de transacciones durante la primera mita
 |-------------|----------------|
 | Las propuestas se votan antes de ejecutarse | Las transacciones se envían de forma optimista y solo se impugnan si hay controversia |
 | Conjunto fijo de votantes (poseedores de tokens, firmantes de la multifirma) | Cualquiera puede enviar; los jurados de Kleros resuelven las disputas |
-| A menudo lenta (periodos de votación de varios días) | Rápida si no hay impugnación; la resolución de disputas solo añade tiempo cuando es necesaria |
+| Un periodo de votación para cada propuesta | Un periodo de envío fijo; la resolución de disputas solo añade tiempo si hay listas en competencia |
 | Requiere quórum | No se necesita quórum para envíos únicos |
 
 ---
@@ -103,7 +102,13 @@ Quienes envían pueden retirar su lista de transacciones durante la primera mita
   <Card title="Usa Governor" icon="arrow-right" href="https://governor.kleros.io">
     Abre la aplicación Governor
   </Card>
+  <Card title="Construye con Governor" icon="code" href="/es/developers/products/governor/overview">
+    Contratos, parámetros, cómo codificar una lista y ejemplos reales
+  </Card>
   <Card title="Descripción general de la gobernanza" icon="landmark" href="/es/governance/overview">
     Conoce la gobernanza de Kleros y las KIP
+  </Card>
+  <Card title="Referencia de KlerosGovernor" icon="file-contract" href="/es/reference/contracts/kleros-governor">
+    Métodos, parámetros y eventos
   </Card>
 </CardGroup>

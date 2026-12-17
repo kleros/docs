@@ -1,30 +1,259 @@
 ---
 title: "Governor"
-description: "Descripción general para desarrolladores de Kleros Governor V2: el contrato KlerosGovernor en la cadena, el ciclo de vida de las propuestas y el flujo de arbitraje que se activa con una disputa."
+description: "Guía de Kleros Governor para desarrolladores: contratos, parámetros, cómo codificar y ejecutar una lista, disputas, ejemplos reales y Governor V2."
 ---
 
-Governor V2 es un producto de V2. Esta página solo documenta los detalles técnicos.
+Kleros Governor controla los contratos de una DAO y ejecuta listas de transacciones que implementan sus votaciones de Snapshot. Esta página trata **V1**, que está en producción en la red principal de Ethereum y en Gnosis Chain. [Governor V2](#governor-v2) solo está en la red de pruebas Arbitrum Sepolia.
 
----
-
-## Qué es Governor V2 {#what-is-governor-v2}
-
-- Un contrato de gobernanza en la cadena (`KlerosGovernor`) para ejecutar las decisiones de la comunidad
-- Las propuestas pasan por un periodo de envío y, si se disputan, se resuelven mediante Kleros Court
-- Admite simulaciones de transacciones con Tenderly antes del envío
+Para una descripción general del producto, consulta [Governor](/es/products/governor). Para ver todos los métodos, parámetros y eventos, consulta la [referencia de KlerosGovernor](/es/reference/contracts/kleros-governor).
 
 ---
 
-## Arquitectura {#architecture}
+## Contratos {#contracts}
 
-- Una entrada ficticia precargada en `submissions[0]` reserva el listID 0 para la opción "Refuse to Arbitrate" de la plantilla de disputa
-- Construido sobre el paquete de contratos v2 `^2.0.0-rc.2`, con la firma de `DisputeRequest` de 3 parámetros
-- Un conjunto completo de pruebas de Foundry cubre KlerosGovernor de principio a fin: 1.820 líneas de código de pruebas en 15 archivos
-- Se ejecutan simulaciones de Tenderly para las propuestas de transacciones antes del envío
-- Los contratos y las plantillas están desplegados y verificados, y el contrato Governor tiene su propio repositorio
+| DAO | Cadena | Gobernador | Árbitro |
+|---|---|---|---|
+| Kleros DAO | Ethereum | [`0xe5bcEa6F87aAEe4a81f64dfDB4d30d400e0e5cf4`](https://etherscan.io/address/0xe5bcEa6F87aAEe4a81f64dfDB4d30d400e0e5cf4) | KlerosLiquid |
+| Proof of Humanity | Ethereum | [`0x327a29fcE0a6490E4236240Be176dAA282EcCfdF`](https://etherscan.io/address/0x327a29fcE0a6490E4236240Be176dAA282EcCfdF) | KlerosLiquid |
+| UBI | Ethereum | [`0x7510c77163683448b8Dc8fe9e019d9482Be1ed2b`](https://etherscan.io/address/0x7510c77163683448b8Dc8fe9e019d9482Be1ed2b) | KlerosLiquid |
+| Fork DAO | Gnosis | [`0xf7dE5537eCD69a94695fcF4BCdBDeE6329b63322`](https://gnosisscan.io/address/0xf7dE5537eCD69a94695fcF4BCdBDeE6329b63322) | xKlerosLiquid |
+
+KlerosLiquid es el contrato del tribunal V1, en `0x988b3A538b618C7A603e1c11Ab82Cd16dbE28069` en Ethereum. xKlerosLiquid está en `0x9C1dA9A04925bDfDedf0f6421bC7EEa8305F9002` en Gnosis. Los cuatro gobernadores están verificados con Solidity 0.4.26.
+
+El gobernador de Kleros DAO controla KlerosLiquid y el PolicyRegistry (`0xCf1f07713d5193FaE5c1653C9f61953D048BECe4`). KlerosLiquid controla el token PNK, así que una transacción que emite PNK debe llamar a `KlerosLiquid.executeGovernorProposal(address _destination, uint256 _amount, bytes _data)` y no al propio token.
+
+---
+
+## Parámetros {#parameters}
+
+Valores leídos en la cadena el 15 de diciembre de 2026. Pueden cambiar mediante la gobernanza, así que léelos del contrato antes de usarlos.
+
+| Parámetro | Gobernadores en Ethereum | Fork DAO (Gnosis) |
+|---|---|---|
+| `submissionBaseDeposit` | 4,1 ETH | 15 xDAI |
+| `submissionTimeout` | 626.400 s (7,25 días) | 626.400 s (7,25 días) |
+| `executionTimeout` | 604.800 s (7 días) | 604.800 s (7 días) |
+| `withdrawTimeout` | 3.600 s (1 hora) | 3.600 s (1 hora) |
+| Tribunal y jurados | Tribunal Technical (ID 4), 5 jurados | General Court (ID 0), 1 jurado |
+| `sharedMultiplier` / `winnerMultiplier` / `loserMultiplier` | 10.000 / 10.000 / 20.000 | 10.000 / 10.000 / 20.000 |
+
+El depósito de una lista es:
+
+```text
+deposit = submissionBaseDeposit + arbitrator.arbitrationCost(arbitratorExtraData)
+```
+
+En los gobernadores de Ethereum el coste de arbitraje es de 0,13 ETH, así que una lista necesita 4,23 ETH. Lo que se envíe por encima del depósito se devuelve.
+
+---
+
+## Cronología de una sesión {#session-timeline}
+
+<Steps>
+  <Step title="Se abre la sesión">
+    Una nueva sesión empieza cuando termina la anterior. `lastApprovalTime` guarda la hora de inicio y `getCurrentSessionNumber()` el número de sesión.
+  </Step>
+  <Step title="Se envían las listas">
+    Una vez enviada la primera lista, la sesión acepta listas durante `submissionTimeout`, contado desde esa primera lista. La misma lista no puede enviarse dos veces en una sesión.
+
+    En marcas de tiempo, `submitList` funciona hasta `lastApprovalTime + submissionTimeout + durationOffset`, y `executeSubmissions()` solo funciona después. `durationOffset` es el tiempo entre el inicio de la sesión y su primera lista. Léelo en `sessions(session)`. Es 0 hasta que se envía la primera lista.
+
+    Si no llega ninguna lista dentro del `submissionTimeout` desde el inicio de la sesión, `submitList` se revierte hasta que alguien llame a `executeSubmissions()`, que abre una nueva sesión.
+  </Step>
+  <Step title="Retirada, si hace falta">
+    Quien envió la lista puede llamar a `withdrawTransactionList` dentro del `withdrawTimeout` posterior al envío, y solo durante la primera mitad de `submissionTimeout`, contada desde `lastApprovalTime`. Una lista enviada después de ese momento no puede retirarse.
+  </Step>
+  <Step title="Se cierra la sesión">
+    Tras el periodo de envío, cualquiera llama a `executeSubmissions()`. Si hay una sola lista, se aprueba y se devuelve su depósito. Si hay dos o más, se crea una disputa.
+  </Step>
+  <Step title="Se ejecuta la lista">
+    Cualquiera llama a `executeTransactionList` dentro del `executionTimeout` posterior a la aprobación. Después, la aprobación ha caducado y las transacciones necesitan una nueva lista en una nueva sesión.
+  </Step>
+</Steps>
+
+---
+
+## Codificar una lista {#encode-a-list}
+
+`submitList` recibe las transacciones como arrays paralelos, con todo el calldata unido en un único valor `bytes`:
+
+```solidity
+function submitList(
+    address[] _target,
+    uint256[] _value,
+    bytes _data,
+    uint256[] _dataSize,
+    string _description
+) public payable;
+```
+
+Las transacciones deben ir en orden ascendente de `keccak256(abi.encodePacked(target, value, data))`. Si no, la llamada se revierte con "The transactions are in incorrect order."
+
+Este ejemplo usa [viem](https://viem.sh):
+
+```ts
+import { concat, encodePacked, keccak256, size, type Address, type Hex } from "viem";
+
+type Item = { title: string; to: Address; value: bigint; data: Hex };
+
+export function encodeList(items: Item[]) {
+  const sorted = items
+    .map((tx) => ({
+      ...tx,
+      hash: keccak256(encodePacked(["address", "uint256", "bytes"], [tx.to, tx.value, tx.data])),
+    }))
+    .sort((a, b) => (BigInt(a.hash) < BigInt(b.hash) ? -1 : 1));
+
+  return [
+    sorted.map((tx) => tx.to),
+    sorted.map((tx) => tx.value),
+    concat(sorted.map((tx) => tx.data)),
+    sorted.map((tx) => BigInt(size(tx.data))),
+    sorted.map((tx) => tx.title).join(","),
+  ] as const;
+}
+```
+
+La aplicación Governor escribe en `_description` los títulos de las transacciones separados por comas, en el mismo orden, y los separa por las comas para mostrarlos. No uses comas en tus títulos. Su propio codificador está en [`tx-hash.ts`](https://github.com/kleros/governor-snapshot/blob/master/src/util/tx-hash.ts).
+
+<Warning>
+Las transacciones se ejecutan en el orden de sus hashes, no en el orden en que las escribiste. Si una transacción depende de otra, comprueba el orden resultante antes de enviar la lista. Puedes ejecutar por separado una transacción dependiente con `_cursor` y `_count`, o en una segunda llamada a `executeTransactionList`.
+</Warning>
+
+---
+
+## Comprobar que una lista se ejecutó {#check-that-a-list-executed}
+
+`executeTransactionList` no se revierte cuando falla una de sus transacciones. Omite esa transacción y continúa. También omite una transacción cuyo `value` sea mayor que `getExpendableFunds()`. Un recibo con éxito no significa que se ejecutaran todas las transacciones.
+
+1. Antes de ejecutar, simula cada transacción con el gobernador como remitente
+2. Llama a `executeTransactionList(listID, 0, 0)` para ejecutar la lista completa
+3. Para cada índice, lee `getTransactionInfo(listID, index)` y comprueba que `executed` es `true`
+4. Si alguno es `false`, corrige la causa y vuelve a llamar a `executeTransactionList` antes de que caduque la aprobación. Las transacciones ya ejecutadas no se repiten
+
+---
+
+## Disputas y apelaciones {#disputes-and-appeals}
+
+Cuando una sesión tiene dos o más listas, `executeSubmissions()` crea una disputa en el tribunal configurado en el gobernador, con una opción de fallo por lista.
+
+- **El fallo `n`** aprueba la lista en la posición `n - 1` de `getSubmittedLists(session)`. Quien la envió recibe todos los depósitos de la sesión menos el coste de arbitraje
+- **El fallo 0** significa "Refuse to Arbitrate". No se aprueba ninguna lista y los depósitos se quedan en el gobernador. La excepción es una lista que sea la única con sus tasas de apelación pagadas por completo: esa lista gana
+
+Cualquiera puede pasar la disputa al siguiente periodo con `passPeriod(disputeID)` en KlerosLiquid, cuando termina el tiempo del periodo actual. El periodo de ejecución ha empezado cuando `disputeStatus(disputeID)` es 2. Cuando el tribunal llega a su periodo de ejecución, cualquiera puede llamar a `executeRuling(disputeID)` en KlerosLiquid. Esto llama a `rule` en el gobernador, que aprueba la lista ganadora y abre una nueva sesión. Los 7 días para ejecutar la lista empiezan en ese momento.
+
+**Qué comprueban los jurados.** La MetaEvidence de la disputa enlaza con las [Governor Dispute Guidelines](https://cdn.kleros.link/ipfs/QmPt2oTHCYZYUShuLxiK4QWH6sXPHjvgXTqMDpCShKogQY/KlerosGovernorPrimaryDocument.pdf), que son las mismas para los cuatro gobernadores. Se pide a los jurados que elijan la lista que aplique con más exactitud y de forma más completa las votaciones de Snapshot aprobadas antes del inicio de la sesión.
+
+| DAO | Espacio de Snapshot | MetaEvidence |
+|---|---|---|
+| Kleros DAO | [`kleros.eth`](https://snapshot.box/#/s:kleros.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/Qmcdn1A2ud9RJNjB7DRdXiWKNYbryPXYNzWeficheamobW/metaEvidence.json) |
+| Proof of Humanity | [`poh.eth`](https://snapshot.box/#/s:poh.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmZ3Cmnip8bmFNruuTuCdxPymEjyK9VcQEyf2beDYcaHaK/metaEvidence.json) |
+| UBI | [`ubi-voting.eth`](https://snapshot.box/#/s:ubi-voting.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmRqtJt2Low4DJGta4qmzVt3sWdYzZbrjLcw1AFZg8uPso/metaEvidence.json) |
+| Fork DAO | [`fork-dao.eth`](https://snapshot.box/#/s:fork-dao.eth) | [metaEvidence.json](https://cdn.kleros.link/ipfs/QmbutStFtqUrixJLSUxSkknvBWZw4F6Wke4h6H1gLMPYVH/metaEvidence.json) |
+
+**Evidencias.** Los gobernadores de Proof of Humanity, UBI y Fork DAO tienen `submitEvidence(string)`. El argumento es la ruta `/ipfs/<CID>` de un archivo JSON con `name`, `description` y, opcionalmente, `fileURI`. El gobernador de Kleros DAO no tiene esta función: una llamada a ella tiene éxito, pero no registra nada.
+
+**Apelaciones.** Cualquiera puede financiar la apelación de una lista con `fundAppeal(submissionID)`, donde `submissionID` es la posición de la lista en la sesión, empezando por 0. El importe total para una lista es:
+
+```text
+total = appealCost + appealCost * multiplier / 10000
+```
+
+- `winnerMultiplier` se aplica a la lista que ganó la última ronda, `loserMultiplier` a las demás y `sharedMultiplier` a todas las listas si el último fallo fue 0
+- Una lista perdedora debe financiarse en la primera mitad del periodo de apelación
+- Cuando dos listas están totalmente financiadas, se crea la apelación
+- Si solo una lista está totalmente financiada cuando termina el periodo de apelación, esa lista gana, sea cual sea el fallo de los jurados
+- Lee la disputa en KlerosLiquid: `disputeStatus(disputeID)` (0 en espera, 1 apelable, 2 resuelta), `currentRuling(disputeID)`, `appealPeriod(disputeID)` para el inicio y el fin, y `appealCost(disputeID, extraData)`, con `arbitratorExtraData()` del gobernador
+- Se aceptan pagos parciales, y lo que supere el importe total se devuelve
+- El fallo 0 no se puede financiar, porque `fundAppeal` recibe la posición de una lista
+- Una vez resuelta la sesión, quienes contribuyeron recuperan su parte con `withdrawFeesAndRewards(beneficiary, session, round, submissionID)`
+
+---
+
+## Ejemplos reales {#worked-examples}
+
+### Una lista, ejecutada {#one-list-executed}
+
+[KIP-55](https://snapshot.box/#/s:kleros.eth/proposal/0x03bab79e5f5c23048494c81eea00dce54834c8fb221599cbf2a2a86fff5141ad) actualizó el generador de números aleatorios del tribunal con una lista de una transacción.
+
+| Paso | Transacción | Fecha |
+|---|---|---|
+| Enviar la lista 6 | [`0x93151f23…4dac1`](https://etherscan.io/tx/0x93151f230d13e2cbb79131899690e5d60b351736b39e3af0a44de65d4c74dac1) | 27 sep 2022 |
+| Aprobar | [`0xb80fb545…9da70`](https://etherscan.io/tx/0xb80fb545a6f9905d85f126a9dca05dfd29854b300d00f5df03bc66a041a9da70) | 7 oct 2022 |
+| Ejecutar | [`0xe8124a16…58ad4`](https://etherscan.io/tx/0xe8124a16019d4cde95c6516e37c6e6e691922bde3a88fd5c1ca41e5028558ad4) | 7 oct 2022 |
+
+### Una aprobación que caducó {#an-approval-that-expired}
+
+La lista 2, que creaba un tribunal y definía su política, se [envió](https://etherscan.io/tx/0x8197112563e7375ebd395774ca3c1cfee5ed8f363cdbce546b59dd45cc598667) y después se [aprobó](https://etherscan.io/tx/0x2929a98eb433844cd2934369f9b8916f49e6f1deb033831987e2503636251234) el 22 de febrero de 2021, pero nadie la ejecutó en 7 días. Las mismas dos transacciones se [enviaron de nuevo](https://etherscan.io/tx/0xff009451241970a89a2383746ba2560236f79393b6b2d933a9d70022379a9b12) como lista 3 y se [ejecutaron](https://etherscan.io/tx/0x1afd20eb0d16a96711356efb5191fd5ca956f7703968a7c349c902740cf03d7b) el 10 de marzo de 2021.
+
+### Dos listas en competencia {#two-competing-lists}
+
+Las listas 15 y 16 se enviaron en la misma sesión del gobernador de Kleros DAO, lo que creó la disputa 1672. El fallo fue 2, así que se aprobó la lista 16.
+
+| Paso | Transacción | Fecha |
+|---|---|---|
+| Enviar la lista 16 (16 transacciones) | [`0xff42366e…a8dbd`](https://etherscan.io/tx/0xff42366eefc19d2df58ab5c9eaa9bddd3816a2bcaa4938ceba004517d0aa8dbd) | 8 ene 2026 |
+| Crear la disputa 1672 | [`0x6a70ce49…fd32a`](https://etherscan.io/tx/0x6a70ce49087d010d9e2932cf4d66b2cdf4e279cf7acc3a94418d3b5deb4fd32a) | 15 ene 2026 |
+| Ejecutar el fallo 2 | [`0x19830fee…2ebef`](https://etherscan.io/tx/0x19830fee89c6c3bf42cf2f1749cbbce2a2d10e56225a8889cc222818c332ebef) | 25 ene 2026 |
+| Ejecutar el elemento 12: `executeTransactionList(16, 12, 1)` | [`0xaba52427…68f5c`](https://etherscan.io/tx/0xaba524273322550c54b1f78ff2ca97ef47684e307e09d5000ec2ec4a6b168f5c) | 28 ene 2026 |
+| Ejecutar el resto: `executeTransactionList(16, 0, 20)` | [`0x74186f05…06204`](https://etherscan.io/tx/0x74186f059710c8c219bfad52522ac76904c6cc0e8c4f0088a3265eb451b06204) | 28 ene 2026 |
+
+Cada lista tenía un depósito de 4,315 ETH. Quien envió la lista 16 recibió 8,415 ETH: los dos depósitos menos el coste de arbitraje de 0,215 ETH.
+
+Se ejecutaron 15 de las 16 transacciones. El elemento 1 fijaba el stake mínimo del tribunal 22 en 1.900 PNK cuando el stake mínimo de su tribunal padre, General Court, todavía era de 2.850 PNK. Un tribunal no puede tener un stake mínimo menor que el de su padre, así que la transacción falló y se omitió. El elemento 3, más adelante en la misma lista, bajó el stake mínimo de General Court a 1.500 PNK. Es el problema del orden por hash descrito arriba. El elemento 1 nunca se ejecutó desde esta lista.
+
+### Una disputa ganada con la financiación de la apelación {#a-dispute-won-through-appeal-funding}
+
+Se enviaron tres listas (13, 14 y 15) en la sesión 25 del gobernador de Proof of Humanity, lo que creó la disputa 1685. La lista 15 fue la única con sus tasas de apelación pagadas por completo. El fallo de KlerosLiquid fue 0, y el gobernador aprobó la lista 15.
+
+| Paso | Transacción | Fecha |
+|---|---|---|
+| Enviar la lista 15 | [`0xfeb23243…4d3d0`](https://etherscan.io/tx/0xfeb23243e9d2e64508796b0ba6e93f29ca593391860147405f302972c484d3d0) | 19 oct 2026 |
+| Crear la disputa 1685 | [`0x00d1ec4c…16ee2`](https://etherscan.io/tx/0x00d1ec4c7ac7299811b04d9424d19aca1725ee06bcc613fc35aaa192e0616ee2) | 26 oct 2026 |
+| Enviar evidencias | [`0x2509b0f1…56164`](https://etherscan.io/tx/0x2509b0f1837b7d6e0cc5d89d84773673551ce4c225431d82e1ceab80b8b56164) | 29 oct 2026 |
+| Financiar la apelación de la lista 15: `fundAppeal(2)` | [`0x6c21f273…94548`](https://etherscan.io/tx/0x6c21f273241be2348bf6170434540f244388e395f7f94164a5a0c9d343294548) | 5 nov 2026 |
+| Ejecutar el fallo | [`0xac876f42…d56ee`](https://etherscan.io/tx/0xac876f42cdc9fa15346063629613922c6fac08cd9f3e0c2698de44352c9d56ee) | 10 nov 2026 |
+| Ejecutar la lista 15 | [`0x16b31535…68c48`](https://etherscan.io/tx/0x16b315357ad5d30b044b03df44f502bbb0ded89e1089fd9957449808e3f68c48) | 16 nov 2026 |
+
+### Una disputa que terminó con el fallo 0 {#a-dispute-that-ended-with-ruling-0}
+
+Se enviaron dos listas en la sesión 9 del gobernador de Fork DAO en Gnosis: la lista 7, con una transacción, y la lista 8, que estaba vacía. xKlerosLiquid dio el fallo 0 en la disputa 115 y nadie financió una apelación, así que no se aprobó ninguna lista ni se devolvió ningún depósito.
+
+| Paso | Transacción | Fecha |
+|---|---|---|
+| Enviar la lista 7 | [`0x9e4ed4fa…94a7f`](https://gnosisscan.io/tx/0x9e4ed4fa9837aa87c3a544939d41b3e721e74d0dad62be724084674b2b094a7f) | 29 jul 2023 |
+| Enviar la lista 8 | [`0x30d92fe8…16521`](https://gnosisscan.io/tx/0x30d92fe887f5751e26304112f0b99dd70c7ccafbd79b67661b32396d32b16521) | 1 ago 2023 |
+| Crear la disputa 115 | [`0xb9eaba9c…a4a8c`](https://gnosisscan.io/tx/0xb9eaba9c369c74b770b45ff69e6d6dbfc3a1bfb58f5d425df7646c90e0ea4a8c) | 5 ago 2023 |
+| Ejecutar el fallo | [`0x5e35dab0…c56ae`](https://gnosisscan.io/tx/0x5e35dab0c52048832f47feeb3259fdd5e753ba2960efd67e59d0d3c80adc56ae) | 26 ago 2023 |
+
+### Una lista retirada {#a-withdrawn-list}
+
+La lista 1 del gobernador de Fork DAO fue [enviada](https://gnosisscan.io/tx/0x9efcba65d6114719f3b5b12b5f6365e96f835a385693dffb6056502451a0737e) y [retirada](https://gnosisscan.io/tx/0x383786ac3387b258122ac4376068b529b2bd885e1fb5160190d2d1daa9192b12) 26 minutos después, el 2 de febrero de 2023. Era la única lista de su sesión, así que `_submissionID` era 0. Estaba vacía, así que `_listHash` eran 32 bytes a cero. El contrato no emite ningún evento al retirar una lista.
+
+---
+
+## Governor V2 {#governor-v2}
+
+Governor V2 solo está desplegado en la red de pruebas Arbitrum Sepolia.
+
+| Contrato | Arbitrum Sepolia |
+|---|---|
+| KlerosGovernor | [`0x5a6dAe69c24FFDc67d47C08F7b19b71793779F1a`](https://sepolia.arbiscan.io/address/0x5a6dAe69c24FFDc67d47C08F7b19b71793779F1a) |
+| GovernorFactory | [`0xd02D8cC93F9e7FFf67c4aCB2D3a244265325d885`](https://sepolia.arbiscan.io/address/0xd02D8cC93F9e7FFf67c4aCB2D3a244265325d885) |
+
+El flujo de las sesiones, las reglas de retirada, la comprobación de ejecución y el fallo 0 funcionan igual que en V1. Lo que cambia:
+
+- El tribunal gestiona las apelaciones y las evidencias. El gobernador no tiene `fundAppeal`, `submitEvidence` ni `withdrawFeesAndRewards`
+- No hace falta ordenar las transacciones por hash
+- `getTotalSubmissionDeposit()` devuelve el depósito total de una lista
+- Las disputas usan una plantilla de disputa y el evento `DisputeRequest` en lugar de MetaEvidence y `Dispute`
+- Los ID de las listas empiezan en 1. `submissions[0]` es una entrada vacía, para que el 0 quede reservado a "Refuse to Arbitrate"
+- La aplicación web simula las transacciones con Tenderly antes del envío
 
 ---
 
 ## Enlaces {#links}
 
-- Repositorio: [github.com/kleros/governor-v2](https://github.com/kleros/governor-v2)
+- Aplicación V1: [governor.kleros.io](https://governor.kleros.io)
+- Repositorio de la aplicación V1: [github.com/kleros/governor-snapshot](https://github.com/kleros/governor-snapshot)
+- Repositorio de V2: [github.com/kleros/governor-v2](https://github.com/kleros/governor-v2)
