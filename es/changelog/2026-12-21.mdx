@@ -1,0 +1,60 @@
+---
+title: "21 de diciembre de 2026"
+description: "Curate añade búsqueda, un filtro de red, exportación a CSV y financiación de apelaciones en el panel del caso; Curate y Scout comprueban las imágenes; Escrow V1 resiste archivos defectuosos."
+---
+
+## Nuevas funciones {#new-features}
+
+### Búsqueda, filtro de red y exportación a CSV en Curate {#search-network-filter-and-csv-export-in-curate}
+
+[Curate](/es/products/curate) añade tres formas de encontrar y extraer entradas. Funcionan igual en todas las listas. Consulta el [tutorial de Curate](/es/tutorials/curate-tutorial).
+
+- **Búsqueda**: haz clic en la lupa de la barra de la aplicación o pulsa ⌘K en un Mac (Ctrl K en otros sistemas). Una sola búsqueda encuentra listas por nombre, entradas de todas las listas Standard y Stake (agrupadas por lista, con la red de cada lista) y el perfil de una dirección pegada.
+- **Filtro de red**: las listas cuyo primer campo identificativo es una dirección enriquecida, como Address Tags, tienen un menú **Network** junto a **Status**. Puedes elegir varias redes a la vez, y la selección se conserva en la URL de la página.
+- **Exportar CSV**: el botón **Export CSV** de la barra de herramientas de la lista descarga todas las entradas que coinciden con los filtros, el orden y la búsqueda actuales, no solo la página que ves en pantalla.
+
+### Financiación de apelaciones en el panel del caso de Curate {#appeal-funding-in-the-curate-case-panel}
+
+Mientras se puede financiar una apelación, cada parte del caso de una entrada de [Curate](/es/products/curate) muestra su parte de la tarifa de apelación, cuánto se ha recaudado, el plazo y lo que pueden ganar quienes la respaldan. Usa **Fund the submitter** o **Fund the challenger** para abrir el diálogo de financiación de esa parte.
+
+- Si eres el solicitante o el impugnador, la página de la entrada te indica cuánto tiempo tiene tu parte para financiar una apelación.
+- Con una wallet conectada, tus propios casos aparecen primero en el panel Disputes del dashboard, marcados como "Your case".
+- El panel Open for verification del dashboard muestra el total de PNK pagado en recompensas a curadores, con un enlace a rewards.kleros.io.
+
+### Avisos de cambios en casos abiertos de Dispute Resolver {#change-alerts-on-open-dispute-resolver-cases}
+
+Una página de caso abierta en el [Dispute Resolver](/es/developers/products/dispute-resolver/overview) comprueba si hay cambios cada 10 minutos mientras su pestaña está visible. Cuando cambian el periodo, las pruebas o la financiación de la apelación, una barra en la cabecera indica el cambio, con **Reload** y **Dismiss**. La página nunca se recarga sola, así que no pierdes nada de lo que escribiste.
+
+## Actualizaciones {#updates}
+
+### Comprobación de imágenes en Curate y Scout {#image-checks-in-curate-and-scout}
+
+[Curate](/es/products/curate) y [Scout](/es/products/scout) comprueban ahora las imágenes aportadas por los usuarios antes de mostrarlas, como ya hacen Court, el Dispute Resolver y Escrow. Se aplican los mismos límites: solo PNG, JPEG, GIF y WebP, sin SVG en línea, 8192 px por lado, 50 megapíxeles, 1000 fotogramas y 20 MB.
+
+- Una imagen rechazada muestra "Image not previewed" con un enlace para abrir el archivo en una pestaña nueva.
+- En Curate, una imagen de elemento o un logotipo de lista que supera los límites se rechaza antes de subirse, con los límites indicados en el mensaje.
+- En Scout, las imágenes de los elementos solo se cargan desde la pasarela IPFS.
+
+### Comprobaciones más estrictas de imágenes y enlaces {#tighter-image-and-link-checks}
+
+[Kleros Court](/es/court/overview) y el [Dispute Resolver](/es/developers/products/dispute-resolver/overview) endurecen las comprobaciones que añadieron la semana pasada. Curate y Scout se lanzan con las mismas reglas.
+
+- Las imágenes adicionales almacenadas dentro de un JPEG, como los mapas de ganancia, cuentan ahora para el límite de píxeles. Se rechaza un JPEG que contenga más de 4 imágenes.
+- Los enlaces que contienen un nombre de usuario o una contraseña ya no se consideran seguros.
+- Un enlace almacenado que no se puede verificar muestra como máximo sus primeros 120 caracteres. En el Dispute Resolver, **Show full link** y **Copy link** muestran el resto.
+
+### Disputas de los gobernadores de FORK DAO y UBI en Dispute Resolver {#fork-dao-and-ubi-governor-disputes-in-dispute-resolver}
+
+Las disputas del FORK DAO Governor en Gnosis y del UBI Governor en Ethereum muestran ahora los datos de su caso en el [Dispute Resolver](/es/developers/products/dispute-resolver/overview), con una tarjeta de apelación por cada lista enviada. Puedes financiar la lista perdedora desde la aplicación.
+
+### Preguntas de Reality.eth en BSC Testnet en Court {#bsc-testnet-realityeth-questions-in-court}
+
+[Kleros Court](/es/court/overview) en Sepolia lee ahora las preguntas de Reality.eth formuladas en BSC Testnet a través del proxy cross-chain, de modo que esos casos de prueba muestran su pregunta.
+
+## Corrección de errores {#bug-fixes}
+
+**Escrow V1 con archivos defectuosos**: en [Escrow](/es/products/escrow) V1, un archivo de pruebas defectuoso ya no oculta todo el escrow. Un archivo de términos defectuoso ahora oculta solo ese escrow, no todos los escrows de una parte. Un campo que no se puede leer muestra "Couldn't load" mientras el resto del escrow se muestra.
+
+**Sección de pruebas en Dispute Resolver**: las disputas cuyo contrato no acepta pruebas a través del Dispute Resolver ya no muestran un botón desactivado "Go to Arbitrable Application". La sección solo indica que allí no se pueden enviar pruebas.
+
+**Enlaces almacenados en Escrow V1**: los enlaces de pruebas y de archivos de términos que no son referencias IPFS válidas ya no se muestran como enlaces desactivados. Los enlaces a otros sitios se abren tras una confirmación que nombra el sitio, y cualquier otro valor se muestra como texto.
