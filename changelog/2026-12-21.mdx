@@ -1,0 +1,60 @@
+---
+title: "December 21, 2026"
+description: "Curate adds search, a network filter, CSV export and appeal funding in the case panel; Curate and Scout check images; Escrow V1 survives bad files."
+---
+
+## New features
+
+### Search, network filter and CSV export in Curate
+
+[Curate](/products/curate) adds three ways to find and take out entries. They work the same on every list. See the [Curate tutorial](/tutorials/curate-tutorial).
+
+- **Search**: click the magnifier in the app bar, or press ⌘K on a Mac (Ctrl K elsewhere). One search finds lists by name, entries on every Standard and Stake list (grouped by list, with each list's network) and the profile of a pasted address.
+- **Network filter**: lists whose first identifying field is a rich address, such as Address Tags, get a **Network** menu next to **Status**. You can pick several networks at once, and the choice stays in the page URL.
+- **Export CSV**: the **Export CSV** button in the list toolbar downloads every entry that matches the current filters, sort and search, not only the page on screen.
+
+### Appeal funding in the Curate case panel
+
+While an appeal can be funded, each side of a [Curate](/products/curate) entry's case shows its share of the appeal fee, how much is raised, the deadline and what its backers can win. Use **Fund the submitter** or **Fund the challenger** to open the funding dialog on that side.
+
+- If you are the submitter or the challenger, the entry page tells you how long your side has to fund an appeal.
+- With a wallet connected, your own cases come first in the dashboard's Disputes panel, marked "Your case".
+- The dashboard's Open for verification panel shows the total PNK paid in curator rewards, with a link to rewards.kleros.io.
+
+### Change alerts on open Dispute Resolver cases
+
+A case page left open in the [Dispute Resolver](/developers/products/dispute-resolver/overview) checks for changes every 10 minutes while its tab is visible. When the period, evidence or appeal funding changes, a bar in the header names the change, with **Reload** and **Dismiss**. The page never reloads by itself, so nothing you typed is lost.
+
+## Updates
+
+### Image checks in Curate and Scout
+
+[Curate](/products/curate) and [Scout](/products/scout) now check user-supplied images before showing them, as Court, the Dispute Resolver and Escrow already do. The same limits apply: PNG, JPEG, GIF and WebP only, no inline SVG, 8192 px per side, 50 megapixels, 1000 frames and 20 MB.
+
+- A refused image shows "Image not previewed" with a link to open the file in a new tab.
+- In Curate, an item image or list logo over the limits is refused before upload, with the limits in the message.
+- In Scout, item images load only from the IPFS gateway.
+
+### Tighter image and link checks
+
+[Kleros Court](/court/overview) and the [Dispute Resolver](/developers/products/dispute-resolver/overview) tighten the checks they added last week. Curate and Scout launch with the same rules.
+
+- Extra images stored inside a JPEG, such as gain maps, now count toward the pixel limit. A JPEG holding more than 4 images is refused.
+- Links that contain a username or password are no longer treated as safe.
+- A stored link that cannot be verified shows at most its first 120 characters. In the Dispute Resolver, **Show full link** and **Copy link** reveal the rest.
+
+### FORK DAO and UBI governor disputes in Dispute Resolver
+
+Disputes from the FORK DAO Governor on Gnosis and the UBI Governor on Ethereum now show their case data in the [Dispute Resolver](/developers/products/dispute-resolver/overview), with one appeal card per submitted list. You can fund the losing list from the app.
+
+### BSC Testnet Reality.eth questions in Court
+
+[Kleros Court](/court/overview) on Sepolia now reads Reality.eth questions asked on BSC Testnet through the cross-chain proxy, so those test cases show their question.
+
+## Bug fixes
+
+**Escrow V1 with malformed files**: In [Escrow](/products/escrow) V1, one malformed evidence file no longer hides the whole escrow. A bad terms file now hides only that escrow, not all of a party's escrows. A field that cannot be read shows "Couldn't load" while the rest of the escrow shows.
+
+**Evidence section in Dispute Resolver**: Disputes whose contract does not accept evidence through the Dispute Resolver no longer show a disabled "Go to Arbitrable Application" button. The section only says that evidence cannot be submitted there.
+
+**Stored links in Escrow V1**: Evidence and terms-file links that are not valid IPFS references are no longer shown as disabled links. Links to other sites open after a confirmation naming the site, and any other value shows as text.
