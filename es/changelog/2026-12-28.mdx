@@ -1,0 +1,45 @@
+---
+title: "28 de diciembre de 2026"
+description: "Scout y Curate detectan duplicados de Solana, Court V2 comprueba las imágenes, Escrow V1 lee los datos del token on-chain y el relayer de Vea ejecuta todas las rutas de Hashi."
+---
+
+## Actualizaciones {#updates}
+
+### Comprobación de duplicados en Scout y Curate {#duplicate-checks-in-scout-and-curate}
+
+[Scout](/es/products/scout) y [Curate](/es/products/curate) son más prudentes a la hora de indicarte que una entrada es nueva.
+
+- **Entradas de Solana**: la comprobación de duplicados encuentra ahora las entradas de Solana registradas con el antiguo chain ID de Solana, como USDC, USDT y OFFICIAL TRUMP. Antes, al volver a enviar una de ellas no se mostraba ningún duplicado. Las demás redes se siguen comparando de forma exacta.
+- **Una ayuda, no una garantía**: en Scout, el panel de comprobaciones empieza ahora con "These checks are a helper, not a guarantee." Solo enumera lo que señala, y ya no aparece el mensaje "All checks passed". Cuando no se encuentra ningún duplicado, una nota indica "No duplicate found, but we can't detect every one". Un duplicado encontrado se marca como "Already in the registry" y sigue bloqueando el envío.
+- **Tokens sin sitio web**: en Scout, un token ya aceptado sin sitio web muestra "Already listed without a website" como advertencia, ya que la política permite volver a enviarlo con su sitio web. Un token aún pendiente sin sitio web bloquea el envío.
+- **Resultados de búsqueda**: cuando una búsqueda no encuentra nada, Scout y Curate añaden ahora que algunas entradas listadas pueden no aparecer en la búsqueda. Si la búsqueda de Scout no funciona, muestra "Search isn't working right now. Please try again." en lugar de no mostrar resultados.
+
+### "Open to challenge" en el dashboard de Curate {#open-to-challenge-in-the-curate-dashboard}
+
+El panel Recent submissions del dashboard de [Curate](/es/products/curate) etiqueta ahora su recuento como "Open to challenge" en lugar de "Open now". Excluye las solicitudes que ya están en el tribunal o cuyo plazo de impugnación ha pasado, por lo que puede ser inferior a "Open requests" en la parte superior del dashboard.
+
+### Comprobación de imágenes en Court V2 {#image-checks-in-court-v2}
+
+[Court V2](/es/court/overview) comprueba ahora las imágenes aportadas por los usuarios antes de mostrarlas, como hace Court V1. Esto abarca las imágenes de las pruebas, del texto del caso y de las políticas, los avatares de ENS y las imágenes NFT de tokens de acceso.
+
+- Solo se muestran en línea las imágenes PNG, JPEG, GIF y WebP. Las imágenes SVG nunca se muestran en línea.
+- Las imágenes están limitadas a 8192 px por lado, 50 megapíxeles, 1000 fotogramas y 20 MB.
+- Una imagen que no supera la comprobación muestra "Image could not be shown" con un enlace. Una imagen alojada en otro sitio que no se puede comprobar solo se abre tras la advertencia de enlace externo.
+- Los enlaces de políticas, pruebas y adjuntos que no son referencias IPFS válidas se muestran como texto después de "Link could not be verified:".
+
+### Datos del token leídos on-chain en Escrow V1 {#token-details-read-on-chain-in-escrow-v1}
+
+[Escrow](/es/products/escrow) V1 lee ahora el símbolo y los decimales de un escrow de tokens desde el contrato del token, no desde el archivo de términos que subió su creador. Los importes en el escrow, los pagos de la cronología y lo que envían **Pay** y **Reimburse** usan los decimales propios del token.
+
+- Un escrow cuyo archivo de términos no incluye datos del token ahora se muestra con normalidad en lugar de quedar oculto.
+- Si el contrato del token no responde, sus importes muestran "Couldn't load" y **Pay** y **Reimburse** se ocultan. **Raise dispute** sigue disponible.
+
+### Todas las rutas de Hashi en el relayer de Vea {#every-hashi-route-in-the-vea-relayer}
+
+El relayer de [Vea](/es/developers/crosschain/vea-bridge) acepta ahora las 27 rutas de Hashi de `@kleros/veashi-sdk` 0.1.1, con un checkpoint inicial para cada ruta. Cada ruta se ejecuta en su propio bucle, así que una ruta lenta o con fallos ya no retrasa a las demás. Una ruta que falla se reintenta 5 minutos después.
+
+## Corrección de errores {#bug-fixes}
+
+**Lista de Escrow V1 con un archivo ausente**: en [Escrow](/es/products/escrow) V1, la lista de escrows ya no espera a todos los archivos de términos. Antes, un solo archivo ausente mantenía la lista entera cargando durante aproximadamente un minuto. Ahora los demás escrows se muestran de inmediato.
+
+**Campos de importe y plazo en Escrow**: en [Escrow](/es/products/escrow) V1 y V2, escribir "." en un campo de importe ya no deja la página en blanco. En V1, escribir un año en el plazo tampoco deja la página en blanco, y **Pay** y **Reimburse** ya no envían 0 ni más de lo que contiene el escrow. En V2, ahora se guarda el año del plazo escrito en zonas horarias como Lisboa, Londres o París, y también una fecha elegida después de vaciar el campo. El filtro de estado de My Transactions en V2 también muestra sus etiquetas completas.
