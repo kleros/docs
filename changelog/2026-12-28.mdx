@@ -1,0 +1,45 @@
+---
+title: "December 28, 2026"
+description: "Scout and Curate catch Solana duplicates, Court V2 checks images, Escrow V1 reads token details on-chain and the Vea relayer runs every Hashi route."
+---
+
+## Updates
+
+### Duplicate checks in Scout and Curate
+
+[Scout](/products/scout) and [Curate](/products/curate) are more careful about telling you an entry is new.
+
+- **Solana entries**: The duplicate check now finds Solana entries listed under Solana's older chain ID, such as USDC, USDT and OFFICIAL TRUMP. Before, submitting one of them again showed no duplicate. Other networks are still matched exactly.
+- **A helper, not a guarantee**: In Scout, the checks panel now opens with "These checks are a helper, not a guarantee." It lists only what it flags, and there is no longer an "All checks passed" message. When no duplicate is found, a note says "No duplicate found, but we can't detect every one". A found duplicate is labeled "Already in the registry" and still blocks submission.
+- **Tokens without a website**: In Scout, a token already accepted without a website shows "Already listed without a website" as a warning, since the policy lets it be submitted again with its website. A token still pending without a website blocks submission.
+- **Search results**: When a search finds nothing, Scout and Curate now add that some listed entries can be missing from search. If Scout's search is down, it says "Search isn't working right now. Please try again." instead of showing no results.
+
+### "Open to challenge" in the Curate dashboard
+
+The [Curate](/products/curate) dashboard's Recent submissions panel now labels its count "Open to challenge" instead of "Open now". It leaves out requests already in court or past their challenge window, so it can be lower than "Open requests" at the top of the dashboard.
+
+### Image checks in Court V2
+
+[Court V2](/court/overview) now checks user-supplied images before showing them, as Court V1 does. This covers images in evidence, case text and policies, ENS avatars and gated-token NFT images.
+
+- Only PNG, JPEG, GIF and WebP images display inline. SVG images are never shown inline.
+- Images are limited to 8192 px per side, 50 megapixels, 1000 frames and 20 MB.
+- An image that fails the check shows "Image could not be shown" with a link. An image hosted on another site that cannot be checked opens only after the external link warning.
+- Policy, evidence and attachment links that are not valid IPFS references show as text after "Link could not be verified:".
+
+### Token details read on-chain in Escrow V1
+
+[Escrow](/products/escrow) V1 now reads a token escrow's symbol and decimals from the token contract, not from the terms file its creator uploaded. Amounts in escrow, payments in the timeline, and what **Pay** and **Reimburse** send use the token's own decimals.
+
+- An escrow whose terms file has no token details now shows normally instead of being hidden.
+- If the token contract does not answer, its amounts show "Couldn't load" and **Pay** and **Reimburse** are hidden. **Raise dispute** stays available.
+
+### Every Hashi route in the Vea relayer
+
+The [Vea](/developers/crosschain/vea-bridge) relayer now accepts all 27 Hashi routes of `@kleros/veashi-sdk` 0.1.1, with a starting checkpoint for each route. Each route runs in its own loop, so a slow or failing route no longer delays the others. A failing route is retried 5 minutes later.
+
+## Bug fixes
+
+**Escrow V1 list with a missing file**: In [Escrow](/products/escrow) V1, the escrow list no longer waits for every terms file. One missing file used to keep the whole list loading for about a minute. Now the other escrows show at once.
+
+**Amount and deadline fields in Escrow**: In [Escrow](/products/escrow) V1 and V2, typing "." in an amount field no longer blanks the page. In V1, typing a year in the deadline no longer blanks the page either, and **Pay** and **Reimburse** no longer send 0 or more than the escrow holds. In V2, a deadline year typed in time zones such as Lisbon, London or Paris is now stored, and so is a date picked after clearing the field. The V2 My Transactions status filter also shows its labels in full.
